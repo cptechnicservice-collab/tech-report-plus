@@ -1,4 +1,5 @@
 import { calcularTotais, type Apontamento } from "@/lib/apontamentos";
+import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 
 export type ValorVigencia = {
   id: string;
@@ -142,4 +143,22 @@ export function calcularValoresPeriodo(
   total.totalGeral = total.valorTrabalho + total.valorViagem + total.valorKm +
     total.valorDiarias + total.pedagios + total.outrasDespesas;
   return total;
+}
+
+export function calcularValorApontamento(
+  apontamento: Partial<Apontamento>,
+  valores: ValorVigencia[],
+  pecas: Pick<ApontamentoPeca, "apontamento_id" | "quantidade" | "valor_unitario">[],
+) {
+  const financeiro = calcularValoresPeriodo([apontamento], valores);
+  const totalPecas = pecas.reduce((total, peca) =>
+    apontamento.id && peca.apontamento_id === apontamento.id
+      ? total + peca.quantidade * peca.valor_unitario
+      : total, 0);
+  return {
+    financeiro,
+    totalPecas,
+    totalGeral: financeiro.totalGeral + totalPecas,
+    tarifaDisponivel: valorVigente(apontamento.data ?? "", valores) !== null,
+  };
 }

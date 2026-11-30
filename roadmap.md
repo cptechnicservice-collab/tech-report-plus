@@ -1,5 +1,9 @@
 # Roadmap
 
+## Valor diário no Histórico
+- [x] Mostrar total por apontamento com tarifas da data, horas, viagem, KM, refeições, despesas e peças vinculadas, reutilizando a soma do relatório sem alterar registros.
+- [x] 184 testes passaram, lint sem erros e compilação OK; 12 apontamentos conferidos na conta atual em 390×844, com os mesmos valores ao voltar offline. Total de R$ 1.942,50 confirmado na prévia do relatório, sem salvar ou publicar. iPhone físico não disponível.
+
 ## Resumo do Início por período
 - [x] Fazer horas, viagem, KM e saldo a receber seguirem o mês ou ano selecionado, com seletor compacto e gráfico correspondente; saldo por data final do atendimento, igual a Resumos.
 - [x] 167 testes aprovados, lint sem erros e prévia sem erros; troca mês/ano e navegação entre períodos conferidas na conta atual, online/offline, em 390px, 320px e computador, sem alterar dados ou publicar. iPhone físico não disponível.

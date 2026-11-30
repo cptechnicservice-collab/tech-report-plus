@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { calcularValoresPeriodo, linhasRefeicoes, valorVigente, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValorApontamento, calcularValoresPeriodo, linhasRefeicoes, valorVigente, type ValorVigencia } from "@/lib/financeiro";
 import { calcularTotaisOrcamento } from "@/lib/orcamentos";
 import { selecionarRefeicao } from "@/lib/refeicoes";
 
@@ -10,6 +10,29 @@ const tarifa = (vigencia: string, hora: number, created_at = "2026-01-01"): Valo
 });
 
 describe("Tarifas e totais financeiros", () => {
+  test("total de cada apontamento inclui somente suas peças e soma igual ao relatório", () => {
+    const valores = [tarifa("2026-01-01", 100), tarifa("2026-02-01", 200)];
+    const dias = [
+      { id: "dia-1", data: "2026-01-31", trabalho_inicio: "23:00", trabalho_fim: "02:00", intervalo_inicio: "00:00", intervalo_fim: "00:30", viagem_ida_saida: "22:00", viagem_ida_chegada: "23:00", km_ida: 10, km_volta: 10, diaria_tipo: "inteira", pedagio: 10, outras_despesas: 5 },
+      { id: "dia-2", data: "2026-02-01", viagem_ida_saida: "08:00", viagem_ida_chegada: "10:30", diaria_tipo: "meia" },
+    ];
+    const pecas = [
+      { apontamento_id: "dia-1", quantidade: 2, valor_unitario: 35 },
+      { apontamento_id: "dia-2", quantidade: 3, valor_unitario: 10 },
+      { apontamento_id: "outro", quantidade: 1, valor_unitario: 999 },
+    ];
+    const totais = dias.map((dia) => calcularValorApontamento(dia, valores, pecas));
+    expect(totais[0]).toMatchObject({ totalGeral: 525, totalPecas: 70, tarifaDisponivel: true });
+    expect(totais[1]).toMatchObject({ totalGeral: 205, totalPecas: 30, tarifaDisponivel: true });
+    expect(totais.reduce((soma, dia) => soma + dia.totalGeral, 0)).toBe(730);
+    expect(calcularValoresPeriodo(dias, valores).totalGeral + 70 + 30).toBe(730);
+  });
+
+  test("avisa quando faltam tarifas sem inventar valores de horas ou perder despesas e peças", () => {
+    expect(calcularValorApontamento({ id: "dia", data: "2025-12-31", trabalho_inicio: "08:00", trabalho_fim: "10:00", pedagio: 15 }, [tarifa("2026-01-01", 100)], [{ apontamento_id: "dia", quantidade: 2, valor_unitario: 20 }]))
+      .toMatchObject({ tarifaDisponivel: false, totalGeral: 55, totalPecas: 40, financeiro: { valorTrabalho: 0 } });
+  });
+
   test("vigência pela data, desempate por criação, sem mudar a lista", () => {
     const valores = [tarifa("2026-02-01", 200), tarifa("2026-01-01", 100), tarifa("2026-02-01", 210, "2026-02-02")];
     expect(valorVigente("2025-12-31", valores)).toBeNull();

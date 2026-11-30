@@ -4,6 +4,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Check, ChevronRight, Clock, Copy, FileText, MapPin, Search, UserRound, X } from "lucide-react";
 import { formatDuracao } from "@/lib/duracao-format";
+import { calcularValorApontamento, formatCurrency } from "@/lib/financeiro";
+import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 
 import { PageShell } from "@/components/PageShell";
 import { Input } from "@/components/ui/input";
@@ -14,6 +16,7 @@ import {
   calcularTotais,
   fetchApontamentos,
   fetchClientes,
+  fetchValores,
   formatDateBR,
   formatMinutes,
   normalizeSearchText,
@@ -64,6 +67,12 @@ function Historico() {
     queryFn: fetchApontamentos,
   });
   const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: fetchClientes });
+  const valoresQuery = useQuery({ queryKey: ["valores"], queryFn: fetchValores, networkMode: "always" });
+  const pecasQuery = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas, networkMode: "always" });
+  const valoresDiarios = useMemo(() => new Map(apontamentos.map((apontamento) => [
+    apontamento.id,
+    calcularValorApontamento(apontamento, valoresQuery.data ?? [], pecasQuery.data ?? []),
+  ])), [apontamentos, valoresQuery.data, pecasQuery.data]);
 
   const filtrados = useMemo(() => {
     const termo = normalizeSearchText(busca);
@@ -251,6 +260,8 @@ function Historico() {
                   const ini = normalizeTime(a.trabalho_inicio);
                   const fim = normalizeTime(a.trabalho_fim);
                   const pendente = pendingIds.has(a.id);
+                  const valor = valoresDiarios.get(a.id);
+                  const valoresCarregados = valoresQuery.data !== undefined && pecasQuery.data !== undefined;
                   return (
                     <li key={a.id} className="relative">
                       <span aria-hidden className="absolute -left-[22px] top-5 h-2.5 w-2.5 rounded-full bg-primary ring-4 ring-background" />
@@ -269,8 +280,30 @@ function Historico() {
                             {ini && fim ? `${ini}–${fim} · ${formatDuracao(t.trabalho)}` : t.trabalho === 0 && t.viagem > 0 ? `Só viagem · ${formatDuracao(t.viagem)}` : "Sem horário"}
                             {t.km > 0 ? <span className="text-muted-foreground"> · {t.km} km</span> : null}
                           </p>
+                          <div className="mt-3 border-t border-border pt-2.5">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                              <span className="text-xs text-muted-foreground">Total do apontamento</span>
+                              <strong className="font-display text-base text-primary tabular-nums">
+                                {valoresCarregados && valor ? formatCurrency(valor.totalGeral) : valoresQuery.isError || pecasQuery.isError ? "Indisponível" : "Calculando…"}
+                              </strong>
+                            </div>
+                            {valoresCarregados && valor ? <>
+                              <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                                {[
+                                  ["Trabalho", valor.financeiro.valorTrabalho],
+                                  ["Viagem", valor.financeiro.valorViagem],
+                                  ["KM", valor.financeiro.valorKm],
+                                  ["Refeições", valor.financeiro.valorDiarias],
+                                  ["Despesas", valor.financeiro.pedagios + valor.financeiro.outrasDespesas],
+                                  ["Peças", valor.totalPecas],
+                                ].map(([rotulo, quantia]) => typeof quantia === "number" && quantia > 0
+                                  ? <span key={rotulo}>{rotulo} {formatCurrency(quantia)}</span> : null)}
+                              </p>
+                              {!valor.tarifaDisponivel ? <p className="mt-1 text-xs text-muted-foreground">Sem tarifa para esta data: total parcial.</p> : null}
+                            </> : null}
+                          </div>
                         </Link>
-                        <ChevronRight className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+                        <ChevronRight className="pointer-events-none absolute right-3 top-5 h-5 w-5 text-muted-foreground" />
                         <Link
                           to="/novo"
                           search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined, parecido: a.id }}
