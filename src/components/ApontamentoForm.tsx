@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { BarChart3, Briefcase, Calendar, Car, Check, ChevronRight, Coffee, Copy, Gauge, Package, Plus, Receipt, Settings, StickyNote, Wrench, type LucideIcon } from "lucide-react";
@@ -227,12 +227,17 @@ function errorReason(error: unknown) {
   return "";
 }
 
+export function escolhaValoresCliente(salvo: boolean | undefined, temTabela: boolean, escolhaManual?: boolean): boolean {
+  return salvo ?? escolhaManual ?? temTabela;
+}
+
 export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: { apontamento?: Apontamento; draft?: ApontamentoDraft; step?: 1 | 2; onStepChange?: (step: 1 | 2) => void }) {
   const [parecidoOpen, setParecidoOpen] = useState(false);
   const [parecidoInitial, setParecidoInitial] = useState<string | undefined>(undefined);
   const [showErrors, setShowErrors] = useState(false);
   const [editandoMaquina, setEditandoMaquina] = useState(false);
   const [form, setForm] = useState<FormState>(() => initialState(apontamento, draft));
+  const escolhaManual = useRef<boolean | undefined>(undefined);
   const [pecaId, setPecaId] = useState("");
   const [pecasSelecionadas, setPecasSelecionadas] = useState<SelectedPart[]>([]);
   const [partsInitialized, setPartsInitialized] = useState(false);
@@ -244,14 +249,25 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
     queryKey: ["apontamentos"],
     queryFn: fetchApontamentos,
   });
-  const { data: valores = [] } = useQuery({ queryKey: ["valores"], queryFn: fetchValores });
+  const { data: valores = [] } = useQuery({ queryKey: ["valores"], queryFn: fetchValores, staleTime: 0, refetchOnMount: "always" });
+  const temTabela = (id: string | null) => Boolean(id && valores.some((valor) => valor.cliente_id === id));
+  const temTabelaCliente = temTabela(form.cliente_id);
+  useEffect(() => {
+    if (apontamento) return;
+    setForm((prev) => ({ ...prev, usar_valores_cliente: escolhaValoresCliente(undefined, temTabelaCliente, escolhaManual.current) }));
+  }, [apontamento, form.cliente_id, temTabelaCliente]);
   const { data: pecas = [] } = useQuery({ queryKey: ["pecas"], queryFn: fetchPecas });
   const { data: apontamentoPecas = [], isFetched: partsFetched } = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas });
   const { data: sourceAgenda } = useQuery({ queryKey: ["agendamento", draft?.agendaId], queryFn: () => fetchAgendamento(draft?.agendaId ?? ""), enabled: Boolean(draft?.agendaId) });
   const { data: sourceQuote, isFetched: sourceQuoteFetched } = useQuery({ queryKey: ["orcamento", draft?.orcamentoId], queryFn: () => fetchOrcamento(draft?.orcamentoId ?? ""), enabled: Boolean(draft?.orcamentoId) });
   const draftReady = apontamento ? partsFetched && partsInitialized : draft?.orcamentoId ? sourceQuoteFetched && partsInitialized : true;
   const draftState = useMemo(() => ({ form, pecasSelecionadas }), [form, pecasSelecionadas]);
-  const { clearDraft, isDirty } = useFormDraft({ key: `apontamento:${apontamento?.id ?? draft?.agendaId ?? draft?.orcamentoId ?? "novo"}`, value: draftState, restore: (saved) => { setForm(saved.form); setPecasSelecionadas(saved.pecasSelecionadas); }, enabled: draftReady });
+  const { clearDraft, isDirty } = useFormDraft({ key: `apontamento:${apontamento?.id ?? draft?.agendaId ?? draft?.orcamentoId ?? "novo"}`, value: draftState, restore: (saved) => {
+    // Existing records always retain the database choice, even with an older draft.
+    if (!apontamento) escolhaManual.current = saved.form.usar_valores_cliente;
+    setForm({ ...saved.form, usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, false, saved.form.usar_valores_cliente) });
+    setPecasSelecionadas(saved.pecasSelecionadas);
+  }, enabled: draftReady });
   useUnsavedChanges(isDirty);
 
   useEffect(() => {
@@ -279,10 +295,11 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
 
   const aplicarParecido = (origem: (typeof apontamentos)[number], opcoes: ParecidoOpcoes) => {
     const base = initialState(origem);
+    if (origem.cliente_id !== form.cliente_id) escolhaManual.current = undefined;
     setForm((prev) => ({
       ...prev,
       cliente_id: origem.cliente_id,
-      usar_valores_cliente: false,
+      usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, temTabela(origem.cliente_id), escolhaManual.current),
       maquina_servico: origem.maquina_servico ?? "",
       ...(opcoes.km ? { km_ida: base.km_ida, km_volta: base.km_volta } : {}),
       ...(opcoes.despesas ? { diaria_tipo: base.diaria_tipo, pedagio: base.pedagio, outras_despesas: base.outras_despesas, outras_despesas_descricao: base.outras_despesas_descricao } : {}),
@@ -334,7 +351,7 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
   const totais = useMemo(() => calcularTotais(payload), [payload]);
   const validacoes = useMemo(() => validarApontamento(payload), [payload]);
   const validation = useMemo(() => apontamentoValidationSchema.safeParse(payload), [payload]);
-  const temTabelaCliente = Boolean(form.cliente_id && valores.some((valor) => valor.cliente_id === form.cliente_id));
+  const tabelaEspecial = valorVigente(form.data, valores.filter((valor) => valor.cliente_id === form.cliente_id), form.cliente_id);
   const valorAtual = useMemo(() => valorVigente(form.data, valores, form.usar_valores_cliente ? form.cliente_id : null), [form.data, form.cliente_id, form.usar_valores_cliente, valores]);
   const financeiro = useMemo(() => calcularValoresPeriodo([payload], valores), [payload, valores]);
   const totalPecas = pecasSelecionadas.reduce((total, peca) => total + peca.preco * Number(peca.quantidade || 0), 0);
@@ -443,7 +460,11 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
               {dataChipLabel(form.data)}
               <input aria-label="Data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
             </label>
-            <ClienteSelect variant="card" clientes={clientes} value={form.cliente_id} onChange={(id) => setForm((prev) => ({ ...prev, cliente_id: id, usar_valores_cliente: false }))} recentIds={recentIds} />
+            <ClienteSelect variant="card" clientes={clientes} value={form.cliente_id} onChange={(id) => {
+              if (id !== form.cliente_id) escolhaManual.current = undefined;
+              setForm((prev) => ({ ...prev, cliente_id: id, usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, temTabela(id), escolhaManual.current) }));
+            }} recentIds={recentIds} />
+            {temTabelaCliente ? <div className="ios-group flex items-center justify-between gap-3 p-4"><Label htmlFor="usar-valores-cliente" className="leading-5"><span className="block">Valores especiais deste cliente</span>{tabelaEspecial ? <span className="block text-xs font-normal text-muted-foreground">Ex.: {formatCurrency(tabelaEspecial.valor_hora_trabalhada)}/h trabalho</span> : null}</Label><Switch id="usar-valores-cliente" checked={form.usar_valores_cliente ?? false} onCheckedChange={(checked) => { escolhaManual.current = checked; set("usar_valores_cliente", checked); }} /></div> : null}
             {editandoMaquina ? (
               <div className="ios-group p-3">
                 <FloatingInput id="maquina" label="Máquina / Serviço (opcional)" value={form.maquina_servico} onChange={(e) => set("maquina_servico", e.target.value)} onBlur={() => setEditandoMaquina(false)} />
@@ -567,7 +588,7 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
             <div className="flex-1"><p className="text-xs text-muted-foreground">KM rodados</p><p className="text-lg font-bold tabular-nums">{totais.km} km</p></div>
             <p className="text-right text-sm font-semibold tabular-nums">{formatCurrency(retornoKm)}<span className="block text-xs font-normal text-muted-foreground">Retorno KM</span></p>
           </div>
-          {temTabelaCliente ? <div className="ios-group flex items-center justify-between gap-3 p-4"><Label htmlFor="usar-valores-cliente" className="leading-5">Usar valores especiais deste cliente</Label><Switch id="usar-valores-cliente" checked={form.usar_valores_cliente ?? false} onCheckedChange={(checked) => set("usar_valores_cliente", checked)} /></div> : null}
+          <p className="text-xs text-muted-foreground">Tabela: {form.usar_valores_cliente && temTabelaCliente ? "Especial do cliente" : "Padrão"}</p>
           <div className="flex items-center justify-between gap-3 text-sm font-semibold"><span>Total do apontamento</span><span className="tabular-nums text-primary">{formatCurrency(financeiro.totalGeral + totalPecas)}</span></div>
 
           {apontamento ? (

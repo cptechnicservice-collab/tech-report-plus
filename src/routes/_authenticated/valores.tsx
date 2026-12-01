@@ -82,6 +82,7 @@ function Valores() {
     }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["valores"] });
+      queryClient.invalidateQueries({ queryKey: ["apontamentos"] });
       toast.success(result.queued ? "Salvo no aparelho — será enviado quando houver conexão" : "Novos valores salvos");
       setDraft(blank());
       setEditingId(null);
