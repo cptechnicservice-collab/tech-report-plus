@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { Cliente } from "@/lib/apontamentos";
+import { normalizeSearchText, type Cliente } from "@/lib/apontamentos";
+import type { TotaisFinanceiros } from "@/lib/financeiro";
+import type { RelatorioSalvo } from "@/lib/relatorios";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import { cacheCompleteRecord, measureList, mergeListCache } from "@/lib/list-cache";
 import { isRecordPending } from "@/lib/offline.queue";
@@ -52,6 +54,58 @@ export type Orcamento = {
 };
 
 export const formasPagamentoOrcamento: FormaPagamentoOrcamento[] = ["Pix", "Boleto", "Transferência", "Dinheiro", "Cartão"];
+
+export function financeiroDoOrcamento(itens: OrcamentoItem[]): TotaisFinanceiros {
+  const total: TotaisFinanceiros = {
+    horasTrabalhadas: 0, horasViagem: 0, km: 0,
+    diariasInteiras: 0, meiasDiarias: 0,
+    valorTrabalho: 0, valorViagem: 0, valorKm: 0,
+    valorDiariasInteiras: 0, valorMeiasDiarias: 0, valorDiarias: 0,
+    pedagios: 0, outrasDespesas: 0, totalGeral: 0,
+  };
+  for (const item of itens) {
+    if (item.tipo !== "servico") continue;
+    const nome = normalizeSearchText(item.nome);
+    const valor = item.quantidade * item.valor_unitario;
+    if (item.unidade === "h") {
+      if (nome.includes("viagem") || nome.includes("viajada")) {
+        total.horasViagem += Math.round(item.quantidade * 60);
+        total.valorViagem += valor;
+      } else {
+        total.horasTrabalhadas += Math.round(item.quantidade * 60);
+        total.valorTrabalho += valor;
+      }
+    } else if (item.unidade === "km") {
+      total.km += item.quantidade;
+      total.valorKm += valor;
+    } else if (nome === "diaria inteira") {
+      total.diariasInteiras += item.quantidade;
+      total.valorDiariasInteiras += valor;
+    } else if (nome === "meia diaria") {
+      total.meiasDiarias += item.quantidade;
+      total.valorMeiasDiarias += valor;
+    } else {
+      total.outrasDespesas += valor;
+    }
+  }
+  total.valorDiarias = total.valorDiariasInteiras + total.valorMeiasDiarias;
+  total.totalGeral = total.valorTrabalho + total.valorViagem + total.valorKm +
+    total.valorDiarias + total.pedagios + total.outrasDespesas;
+  return total;
+}
+
+/** Only repair legacy zero-quantity snapshots; retain all report edits. */
+export function corrigirFinanceiroDoOrcamento(relatorio: RelatorioSalvo, itens: OrcamentoItem[]): RelatorioSalvo {
+  const atual = relatorio.financeiro_snapshot;
+  if (!relatorio.source_orcamento_id || atual.horasTrabalhadas !== 0 || atual.horasViagem !== 0 || atual.km !== 0) return relatorio;
+  const financeiro = financeiroDoOrcamento(itens);
+  return {
+    ...relatorio,
+    financeiro_snapshot: financeiro,
+    total_servicos: financeiro.totalGeral,
+    total_geral: Math.max(0, financeiro.totalGeral + relatorio.total_pecas + relatorio.total_despesas - relatorio.desconto),
+  };
+}
 
 export function calcularTotaisOrcamento(itens: Array<Pick<OrcamentoItem, "tipo" | "quantidade" | "valor_unitario">>, descontoTipo: DescontoTipo, descontoValor: number) {
   const produtos = itens.filter((item) => item.tipo === "produto").reduce((sum, item) => sum + item.quantidade * item.valor_unitario, 0);

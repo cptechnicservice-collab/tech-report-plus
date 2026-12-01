@@ -1,5 +1,10 @@
 # Roadmap
 
+## Quantidades do orçamento no relatório
+- [x] Converter serviços completos em minutos, KM, diárias e valores; reparar relatórios antigos ao abrir pelo orçamento, preservando edições e pagamentos.
+- [x] Adicionar serviço rápido Quilometragem com a tarifa vigente, sem mudar PDF, banco ou outras telas.
+- [x] 197 testes passaram, lint sem erros e compilação OK; criação, reparo e reabertura conferidos em 390×844 com sessão autorizada e dados simulados, sem gravar registros reais ou publicar.
+
 ## Valor diário no Histórico
 - [x] Mostrar total por apontamento com tarifas da data, horas, viagem, KM, refeições, despesas e peças vinculadas, reutilizando a soma do relatório sem alterar registros.
 - [x] 184 testes passaram, lint sem erros e compilação OK; 12 apontamentos conferidos na conta atual em 390×844, com os mesmos valores ao voltar offline. Total de R$ 1.942,50 confirmado na prévia do relatório, sem salvar ou publicar. iPhone físico não disponível.

@@ -12,10 +12,10 @@ import { Input } from "@/components/ui/input";
 import { formatDateBR, normalizeSearchText } from "@/lib/apontamentos";
 import { formatCurrency } from "@/lib/financeiro";
 import { deleteOrcamentoOffline, saveOrcamentoOffline, saveRelatorioOffline } from "@/lib/offline";
-import { fetchOrcamentos, fetchOrcamento, proximoNumeroOrcamento, type OrcamentoStatus } from "@/lib/orcamentos";
+import { corrigirFinanceiroDoOrcamento, financeiroDoOrcamento, fetchOrcamentos, fetchOrcamento, proximoNumeroOrcamento, type OrcamentoStatus } from "@/lib/orcamentos";
 import { generateQuotePdf } from "@/lib/pdf-report";
 import { fetchPecas, fetchPeca } from "@/lib/pecas";
-import { fetchRelatoriosSalvos, numeroRelatorio } from "@/lib/relatorios";
+import { fetchRelatorioSalvo, fetchRelatoriosSalvos, numeroRelatorio } from "@/lib/relatorios";
 
 export const Route = createFileRoute("/_authenticated/orcamentos")({
   head: () => ({ meta: [
@@ -72,9 +72,20 @@ function OrcamentosPage() {
   const sendToReports = useMutation({
     mutationFn: async (item: (typeof orcamentos)[number]) => {
       const existing = relatorios.find((report) => report.source_orcamento_id === item.id);
-      if (existing) return { existing: true, result: { record: existing, queued: false } };
+      if (existing) {
+        const complete = await fetchRelatorioSalvo(existing.id);
+        const atual = complete.financeiro_snapshot;
+        if (atual.horasTrabalhadas === 0 && atual.horasViagem === 0 && atual.km === 0) {
+          const source = await withCatalogPhotos(item);
+          const result = await saveRelatorioOffline(corrigirFinanceiroDoOrcamento(complete, source.itens));
+          return { existing: true, result };
+        }
+        return { existing: true, result: { record: complete, queued: false } };
+      }
+      const source = await withCatalogPhotos(item);
+      const financeiro = financeiroDoOrcamento(source.itens);
       const reportId = crypto.randomUUID();
-      const products = (await withCatalogPhotos(item)).itens.filter((entry) => entry.tipo === "produto").map((entry) => ({
+      const products = source.itens.filter((entry) => entry.tipo === "produto").map((entry) => ({
         id: entry.peca_id ?? entry.id,
         descricao: entry.nome,
         codigo: entry.codigo,
@@ -83,12 +94,6 @@ function OrcamentosPage() {
         foto_data_url: entry.foto_data_url,
         quantidade: entry.quantidade,
       }));
-      const emptyFinancial = {
-        horasTrabalhadas: 0, horasViagem: 0, km: 0, diariasInteiras: 0, meiasDiarias: 0,
-        valorTrabalho: item.total_servicos, valorViagem: 0, valorKm: 0,
-        valorDiariasInteiras: 0, valorMeiasDiarias: 0, valorDiarias: 0,
-        pedagios: 0, outrasDespesas: 0, totalGeral: item.total_servicos,
-      };
       const result = await saveRelatorioOffline({
         id: reportId,
         numero_relatorio: numeroRelatorio(reportId),
@@ -96,18 +101,18 @@ function OrcamentosPage() {
         cliente_nome: item.cliente_snapshot.nome,
         inicio: item.data,
         fim: item.data,
-        total_servicos: item.total_servicos,
-        total_pecas: item.total_produtos,
-        total_geral: item.total,
+        total_servicos: financeiro.totalGeral,
+        total_pecas: source.total_produtos,
+        total_geral: source.total,
         cliente_snapshot: structuredClone(item.cliente_snapshot),
         apontamentos_snapshot: [],
         valores_snapshot: [],
         pecas_snapshot: products,
-        financeiro_snapshot: emptyFinancial,
+        financeiro_snapshot: financeiro,
         observacao_relatorio: item.observacoes ?? `Criado a partir do orçamento nº ${item.numero}.`,
         despesas_snapshot: [],
         total_despesas: 0,
-        desconto: item.subtotal - item.total,
+        desconto: source.subtotal - source.total,
         status_relatorio: "pendente",
         pagamento_status: "pendente",
         valor_recebido: 0,

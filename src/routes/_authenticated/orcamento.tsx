@@ -116,6 +116,7 @@ function OrcamentoPage() {
   const servicosRapidos = [
     ["Hora trabalhada", "h", tarifa?.valor_hora_trabalhada ?? 0],
     ["Hora de viagem", "h", tarifa?.valor_hora_viagem ?? 0],
+    ["Quilometragem", "km", tarifa?.valor_km ?? 0],
     ["Diária inteira", "un", tarifa?.valor_diaria_inteira ?? 0],
     ["Meia diária", "un", tarifa?.valor_meia_diaria ?? 0],
   ] as const;
