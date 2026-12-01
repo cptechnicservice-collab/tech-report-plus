@@ -28,6 +28,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           concluido?: boolean
@@ -79,6 +80,7 @@ export type Database = {
           user_id: string
           valor_unitario: number
         }
+        ComputedFields: never
         Insert: {
           apontamento_id: string
           codigo?: string | null
@@ -149,12 +151,14 @@ export type Database = {
           trabalho_fim: string | null
           trabalho_inicio: string | null
           updated_at: string
+          usar_valores_cliente: boolean
           user_id: string | null
           viagem_ida_chegada: string | null
           viagem_ida_saida: string | null
           viagem_volta_chegada: string | null
           viagem_volta_saida: string | null
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           created_at?: string
@@ -179,6 +183,7 @@ export type Database = {
           trabalho_fim?: string | null
           trabalho_inicio?: string | null
           updated_at?: string
+          usar_valores_cliente?: boolean
           user_id?: string | null
           viagem_ida_chegada?: string | null
           viagem_ida_saida?: string | null
@@ -209,6 +214,7 @@ export type Database = {
           trabalho_fim?: string | null
           trabalho_inicio?: string | null
           updated_at?: string
+          usar_valores_cliente?: boolean
           user_id?: string | null
           viagem_ida_chegada?: string | null
           viagem_ida_saida?: string | null
@@ -232,6 +238,7 @@ export type Database = {
           updated_by: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           status?: string
           updated_at?: string
@@ -252,6 +259,7 @@ export type Database = {
           singleton: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           singleton?: boolean
@@ -286,6 +294,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           bairro?: string | null
@@ -350,6 +359,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           bairro?: string | null
           cep?: string | null
@@ -400,6 +410,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           concluido?: boolean
           created_at?: string
@@ -437,6 +448,7 @@ export type Database = {
           user_id: string
           valor_unitario: number
         }
+        ComputedFields: never
         Insert: {
           codigo?: string | null
           created_at?: string
@@ -489,13 +501,13 @@ export type Database = {
       orcamentos: {
         Row: {
           cliente_id: string | null
-          cliente_snapshot: Json
+          cliente_snapshot: NonNullable<Json>
           condicoes_pagamento: string | null
           created_at: string
           data: string
           desconto_tipo: string
           desconto_valor: number
-          formas_pagamento: Json
+          formas_pagamento: NonNullable<Json>
           id: string
           numero: string
           observacoes: string | null
@@ -508,15 +520,16 @@ export type Database = {
           user_id: string
           validade_dias: number
         }
+        ComputedFields: never
         Insert: {
           cliente_id?: string | null
-          cliente_snapshot: Json
+          cliente_snapshot: NonNullable<Json>
           condicoes_pagamento?: string | null
           created_at?: string
           data: string
           desconto_tipo?: string
           desconto_valor?: number
-          formas_pagamento?: Json
+          formas_pagamento?: NonNullable<Json>
           id?: string
           numero: string
           observacoes?: string | null
@@ -531,13 +544,13 @@ export type Database = {
         }
         Update: {
           cliente_id?: string | null
-          cliente_snapshot?: Json
+          cliente_snapshot?: NonNullable<Json>
           condicoes_pagamento?: string | null
           created_at?: string
           data?: string
           desconto_tipo?: string
           desconto_valor?: number
-          formas_pagamento?: Json
+          formas_pagamento?: NonNullable<Json>
           id?: string
           numero?: string
           observacoes?: string | null
@@ -573,6 +586,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           codigo?: string | null
           created_at?: string
@@ -606,6 +620,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -632,6 +647,7 @@ export type Database = {
           user_id: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           created_at?: string
@@ -666,25 +682,25 @@ export type Database = {
       }
       relatorios_salvos: {
         Row: {
-          apontamentos_snapshot: Json
+          apontamentos_snapshot: NonNullable<Json>
           cliente_id: string | null
           cliente_nome: string
-          cliente_snapshot: Json
+          cliente_snapshot: NonNullable<Json>
           created_at: string
           data_pagamento_prevista: string | null
           data_recebimento: string | null
           desconto: number
-          despesas_snapshot: Json
+          despesas_snapshot: NonNullable<Json>
           fim: string
-          financeiro_snapshot: Json
+          financeiro_snapshot: NonNullable<Json>
           forma_pagamento: string | null
           id: string
           inicio: string
           numero_relatorio: string | null
           observacao_relatorio: string
           pagamento_status: string
-          parcelas: Json
-          pecas_snapshot: Json
+          parcelas: NonNullable<Json>
+          pecas_snapshot: NonNullable<Json>
           source_orcamento_id: string | null
           status_relatorio: string
           total_despesas: number
@@ -694,28 +710,29 @@ export type Database = {
           updated_at: string
           user_id: string
           valor_recebido: number
-          valores_snapshot: Json
+          valores_snapshot: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
-          apontamentos_snapshot?: Json
+          apontamentos_snapshot?: NonNullable<Json>
           cliente_id?: string | null
           cliente_nome: string
-          cliente_snapshot: Json
+          cliente_snapshot: NonNullable<Json>
           created_at?: string
           data_pagamento_prevista?: string | null
           data_recebimento?: string | null
           desconto?: number
-          despesas_snapshot?: Json
+          despesas_snapshot?: NonNullable<Json>
           fim: string
-          financeiro_snapshot?: Json
+          financeiro_snapshot?: NonNullable<Json>
           forma_pagamento?: string | null
           id?: string
           inicio: string
           numero_relatorio?: string | null
           observacao_relatorio?: string
           pagamento_status?: string
-          parcelas?: Json
-          pecas_snapshot?: Json
+          parcelas?: NonNullable<Json>
+          pecas_snapshot?: NonNullable<Json>
           source_orcamento_id?: string | null
           status_relatorio?: string
           total_despesas?: number
@@ -725,28 +742,28 @@ export type Database = {
           updated_at?: string
           user_id: string
           valor_recebido?: number
-          valores_snapshot?: Json
+          valores_snapshot?: NonNullable<Json>
         }
         Update: {
-          apontamentos_snapshot?: Json
+          apontamentos_snapshot?: NonNullable<Json>
           cliente_id?: string | null
           cliente_nome?: string
-          cliente_snapshot?: Json
+          cliente_snapshot?: NonNullable<Json>
           created_at?: string
           data_pagamento_prevista?: string | null
           data_recebimento?: string | null
           desconto?: number
-          despesas_snapshot?: Json
+          despesas_snapshot?: NonNullable<Json>
           fim?: string
-          financeiro_snapshot?: Json
+          financeiro_snapshot?: NonNullable<Json>
           forma_pagamento?: string | null
           id?: string
           inicio?: string
           numero_relatorio?: string | null
           observacao_relatorio?: string
           pagamento_status?: string
-          parcelas?: Json
-          pecas_snapshot?: Json
+          parcelas?: NonNullable<Json>
+          pecas_snapshot?: NonNullable<Json>
           source_orcamento_id?: string | null
           status_relatorio?: string
           total_despesas?: number
@@ -756,7 +773,7 @@ export type Database = {
           updated_at?: string
           user_id?: string
           valor_recebido?: number
-          valores_snapshot?: Json
+          valores_snapshot?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -781,6 +798,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -795,6 +813,7 @@ export type Database = {
       }
       valores_vigencia: {
         Row: {
+          cliente_id: string | null
           created_at: string
           id: string
           updated_at: string
@@ -806,7 +825,9 @@ export type Database = {
           valor_meia_diaria: number
           vigencia: string
         }
+        ComputedFields: never
         Insert: {
+          cliente_id?: string | null
           created_at?: string
           id?: string
           updated_at?: string
@@ -819,6 +840,7 @@ export type Database = {
           vigencia: string
         }
         Update: {
+          cliente_id?: string | null
           created_at?: string
           id?: string
           updated_at?: string
@@ -830,7 +852,15 @@ export type Database = {
           valor_meia_diaria?: number
           vigencia?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "valores_vigencia_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -838,10 +868,10 @@ export type Database = {
     }
     Functions: {
       account_role_for: { Args: { target_user_id: string }; Returns: string }
-      get_app_access: { Args: never; Returns: Json }
-      has_app_access: { Args: never; Returns: boolean }
-      is_access_admin: { Args: never; Returns: boolean }
-      list_app_users: { Args: never; Returns: Json }
+      get_app_access: { Args: Record<PropertyKey, never>; Returns: Json }
+      has_app_access: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_access_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      list_app_users: { Args: Record<PropertyKey, never>; Returns: Json }
       set_account_role: {
         Args: { new_role: string; target_user_id: string }
         Returns: undefined

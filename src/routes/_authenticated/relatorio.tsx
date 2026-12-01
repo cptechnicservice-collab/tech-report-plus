@@ -9,7 +9,7 @@ import { PageShell, Section } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchApontamentos, fetchClientes, fetchValores, formatMinutes, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency, formatDecimalHours } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, formatDecimalHours, type OpcoesTabela } from "@/lib/financeiro";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
@@ -124,6 +124,7 @@ function atendimentoHours(minutes: number) {
 function Relatorio() {
   const search = Route.useSearch();
   const [clienteId, setClienteId] = useState("");
+  const [tabela, setTabela] = useState<NonNullable<OpcoesTabela["tabela"]>>("auto");
   const [inicio, setInicio] = useState(() => getShortcut("month")[0]);
   const [fim, setFim] = useState(() => getShortcut("month")[1]);
   const [activePeriod, setActivePeriod] = useState<PeriodKind>("month");
@@ -145,6 +146,11 @@ function Relatorio() {
   });
   const apontamentosDisponiveis = relatorioEmEdicao?.apontamentos_snapshot ?? apontamentos;
   const valoresDisponiveis = relatorioEmEdicao?.valores_snapshot ?? valores;
+  const temTabelaCliente = Boolean(clienteId && valoresDisponiveis.some((valor) => valor.cliente_id === clienteId));
+  const tabelaEfetiva = tabela === "cliente" && !temTabelaCliente ? "auto" : tabela;
+  const valoresParaSalvar = useMemo(() => relatorioEmEdicao?.valores_snapshot ?? valoresDisponiveis
+    .filter((valor) => valor.cliente_id == null || (tabelaEfetiva !== "padrao" && valor.cliente_id === clienteId))
+    .map((valor) => ({ ...valor, tabela_usada: tabelaEfetiva })), [relatorioEmEdicao, valoresDisponiveis, clienteId, tabelaEfetiva]);
 
   useEffect(() => {
     if (!relatorioEmEdicao || initializedReportId.current === relatorioEmEdicao.id) return;
@@ -168,7 +174,7 @@ function Relatorio() {
     [apontamentosDisponiveis, clienteId, inicio, fim],
   );
   const totais = somarTotais(filtrados);
-  const financeiros = useMemo(() => calcularValoresPeriodo(filtrados, valoresDisponiveis), [filtrados, valoresDisponiveis]);
+  const financeiros = useMemo(() => relatorioEmEdicao?.financeiro_snapshot ?? calcularValoresPeriodo(filtrados, valoresDisponiveis, { tabela: tabelaEfetiva }), [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao]);
   const pecasDosApontamentos = useMemo(() => {
     if (relatorioEmEdicao) return [];
     const ids = new Set(filtrados.map((item) => item.id));
@@ -215,6 +221,7 @@ function Relatorio() {
 
   const selectCliente = (id: string) => {
     setClienteId(id);
+    setTabela("auto");
     const latest = groupAtendimentos(apontamentos.filter((item) => item.cliente_id === id))[0];
     if (latest) selectAtendimento(latest);
   };
@@ -243,8 +250,8 @@ function Relatorio() {
     const items = filtrados.filter((item) => item.cliente_id === cliente.id);
     const itemIds = new Set(items.map((item) => item.id));
     const totalParts = apontamentoPecas.filter((part) => itemIds.has(part.apontamento_id)).reduce((sum, part) => sum + part.valor_unitario * part.quantidade, 0);
-    return { cliente, items, financeiro: calcularValoresPeriodo(items, valoresDisponiveis), totalParts };
-  }).filter((entry) => entry.items.length > 0), [apontamentoPecas, clientes, filtrados, valoresDisponiveis]);
+    return { cliente, items, financeiro: calcularValoresPeriodo(items, valoresDisponiveis, { tabela: tabelaEfetiva }), totalParts };
+  }).filter((entry) => entry.items.length > 0), [apontamentoPecas, clientes, filtrados, valoresDisponiveis, tabelaEfetiva]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -263,7 +270,7 @@ function Relatorio() {
         total_geral: totalRelatorio,
         cliente_snapshot: structuredClone(cliente),
         apontamentos_snapshot: structuredClone(filtrados),
-        valores_snapshot: structuredClone(valoresDisponiveis),
+        valores_snapshot: structuredClone(valoresParaSalvar),
         pecas_snapshot: structuredClone(pecasParaSalvar()),
         financeiro_snapshot: structuredClone(financeiros),
         observacao_relatorio: relatorioEmEdicao?.observacao_relatorio ?? "",
@@ -302,11 +309,11 @@ function Relatorio() {
       await generateClientReport(
         cliente,
         filtrados,
-        valoresDisponiveis,
+        valoresParaSalvar,
         pecasParaSalvar(),
         inicio,
         fim,
-        undefined,
+        financeiros,
         relatorioEmEdicao?.observacao_relatorio ?? "",
         relatorioEmEdicao?.despesas_snapshot ?? [],
         relatorioEmEdicao?.numero_relatorio ?? numeroRelatorio(draftReportId.current),
@@ -329,6 +336,11 @@ function Relatorio() {
             {relatorioEmEdicao && !clientes.some((item) => item.id === clienteId) ? <option value={clienteId}>{relatorioEmEdicao.cliente_nome}</option> : null}
             {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.nome}</option>)}
         </FloatingSelect>
+        {!relatorioEmEdicao ? <FloatingSelect id="report-tabela" label="Valores" value={tabelaEfetiva} onChange={(event) => setTabela(event.target.value === "padrao" ? "padrao" : event.target.value === "cliente" ? "cliente" : "auto")}>
+          <option value="auto">Automático (como apontado)</option>
+          <option value="padrao">Padrão</option>
+          {temTabelaCliente ? <option value="cliente">Especial do cliente</option> : null}
+        </FloatingSelect> : null}
         {clienteId !== "all" && clienteId && atendimentos.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-medium text-muted-foreground">Atendimentos recentes</p>

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Valores especiais por cliente e margens da etiqueta
+- [x] Aplicar uma migração aditiva, selecionar tabela por cliente e preservar snapshots dos relatórios salvos.
+- [x] Ajustar os três tamanhos de etiqueta e testar margem mínima de 8 mm, mantendo uma etiqueta por folha.
+- [x] 207 testes passaram; verificação de tipos automática (execução manual reservada à plataforma), sem navegador nem publicação; alterações reunidas em um único commit.
+
 ## Quantidades do orçamento no relatório
 - [x] Converter serviços completos em minutos, KM, diárias e valores; reparar relatórios antigos ao abrir pelo orçamento, preservando edições e pagamentos.
 - [x] Adicionar serviço rápido Quilometragem com a tarifa vigente, sem mudar PDF, banco ou outras telas.

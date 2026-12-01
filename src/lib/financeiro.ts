@@ -12,6 +12,8 @@ export type ValorVigencia = {
   created_at: string;
   updated_at: string;
   user_id: string | null;
+  cliente_id?: string | null;
+  tabela_usada?: "auto" | "padrao" | "cliente";
 };
 
 export type TotaisFinanceiros = {
@@ -39,10 +41,18 @@ export const formatCurrency = (value: number) =>
 export const formatDecimalHours = (minutes: number) =>
   new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(minutes / 60);
 
-export function valorVigente(data: string, valores: ValorVigencia[]) {
-  return [...valores]
-    .filter((valor) => valor.vigencia <= data)
-    .sort((a, b) => `${b.vigencia}${b.created_at}`.localeCompare(`${a.vigencia}${a.created_at}`))[0] ?? null;
+export function valorVigente(data: string, valores: ValorVigencia[], clienteId?: string | null): ValorVigencia | null {
+  const vigentes = valores.filter((valor) => valor.vigencia <= data)
+    .sort((a, b) => `${b.vigencia}${b.created_at}`.localeCompare(`${a.vigencia}${a.created_at}`));
+  return (clienteId ? vigentes.find((valor) => valor.cliente_id === clienteId) : null)
+    ?? vigentes.find((valor) => valor.cliente_id == null) ?? null;
+}
+
+export type OpcoesTabela = { tabela?: "auto" | "padrao" | "cliente" };
+
+function clienteDaTabela(apontamento: Partial<Apontamento>, opts?: OpcoesTabela) {
+  return opts?.tabela === "cliente" || (opts?.tabela !== "padrao" && apontamento.usar_valores_cliente)
+    ? apontamento.cliente_id : null;
 }
 
 export type LinhaRefeicao = {
@@ -92,10 +102,11 @@ export function linhasRefeicoes(
 export function calcularValoresPeriodo(
   apontamentos: Partial<Apontamento>[],
   valores: ValorVigencia[],
+  opts?: OpcoesTabela,
 ): TotaisFinanceiros {
   const total = apontamentos.reduce<TotaisFinanceiros>((acc, apontamento) => {
     const quantidades = calcularTotais(apontamento);
-    const tarifa = valorVigente(apontamento.data ?? "", valores);
+    const tarifa = valorVigente(apontamento.data ?? "", valores, clienteDaTabela(apontamento, opts));
     const diariaTipo = apontamento.diaria_tipo ?? "nenhuma";
     const valorDiaria = diariaTipo === "inteira"
       ? (tarifa?.valor_diaria_inteira ?? 0)
@@ -149,8 +160,9 @@ export function calcularValorApontamento(
   apontamento: Partial<Apontamento>,
   valores: ValorVigencia[],
   pecas: Pick<ApontamentoPeca, "apontamento_id" | "quantidade" | "valor_unitario">[],
+  opts?: OpcoesTabela,
 ) {
-  const financeiro = calcularValoresPeriodo([apontamento], valores);
+  const financeiro = calcularValoresPeriodo([apontamento], valores, opts);
   const totalPecas = pecas.reduce((total, peca) =>
     apontamento.id && peca.apontamento_id === apontamento.id
       ? total + peca.quantidade * peca.valor_unitario
@@ -159,6 +171,6 @@ export function calcularValorApontamento(
     financeiro,
     totalPecas,
     totalGeral: financeiro.totalGeral + totalPecas,
-    tarifaDisponivel: valorVigente(apontamento.data ?? "", valores) !== null,
+    tarifaDisponivel: valorVigente(apontamento.data ?? "", valores, clienteDaTabela(apontamento, opts)) !== null,
   };
 }

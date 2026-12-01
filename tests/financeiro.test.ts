@@ -10,6 +10,50 @@ const tarifa = (vigencia: string, hora: number, created_at = "2026-01-01"): Valo
 });
 
 describe("Tarifas e totais financeiros", () => {
+  const especiais = [tarifa("2026-01-01", 100), { ...tarifa("2026-02-01", 200), cliente_id: "cliente-a" }, { ...tarifa("2026-01-01", 300), cliente_id: "cliente-b" }];
+  const diaEspecial = { id: "dia-especial", cliente_id: "cliente-a", data: "2026-02-10", trabalho_inicio: "08:00", trabalho_fim: "09:00", usar_valores_cliente: true };
+
+  test("padrão ignora todas as linhas de clientes", () => {
+    expect(valorVigente("2026-02-10", especiais)?.valor_hora_trabalhada).toBe(100);
+    expect(valorVigente("2026-02-10", especiais, null)?.valor_hora_trabalhada).toBe(100);
+  });
+  test("cliente usa somente sua tabela especial vigente", () => {
+    expect(valorVigente("2026-02-10", especiais, "cliente-a")?.valor_hora_trabalhada).toBe(200);
+    expect(calcularValoresPeriodo([{ ...diaEspecial, usar_valores_cliente: false }], especiais, { tabela: "cliente" }).valorTrabalho).toBe(200);
+  });
+  test("cliente sem vigência na data cai no padrão, nunca em outro cliente", () => {
+    expect(valorVigente("2026-01-10", especiais, "cliente-a")?.valor_hora_trabalhada).toBe(100);
+    expect(valorVigente("2026-02-10", especiais, "sem-tabela")?.valor_hora_trabalhada).toBe(100);
+    expect(valorVigente("2025-12-31", especiais, "cliente-a")).toBeNull();
+  });
+  test("padrao força tarifa padrão mesmo com escolha especial ligada", () => {
+    expect(calcularValoresPeriodo([diaEspecial], especiais, { tabela: "padrao" }).valorTrabalho).toBe(100);
+    expect(calcularValorApontamento(diaEspecial, especiais, [], { tabela: "padrao" }).totalGeral).toBe(100);
+  });
+  test("auto e opção omitida respeitam a escolha de cada apontamento", () => {
+    const dias = [diaEspecial, { ...diaEspecial, usar_valores_cliente: false }];
+    expect(calcularValoresPeriodo(dias, especiais, { tabela: "auto" }).valorTrabalho).toBe(300);
+    expect(calcularValoresPeriodo(dias, especiais).valorTrabalho).toBe(300);
+    expect(calcularValorApontamento(diaEspecial, especiais, []).totalGeral).toBe(200);
+  });
+  test("valores especiais de um cliente não afetam outros clientes", () => {
+    expect(calcularValoresPeriodo([{ ...diaEspecial, cliente_id: "cliente-b" }], especiais).valorTrabalho).toBe(300);
+    expect(calcularValoresPeriodo([{ ...diaEspecial, cliente_id: "cliente-c" }], especiais).valorTrabalho).toBe(100);
+    expect(calcularValoresPeriodo([{ ...diaEspecial, cliente_id: "cliente-b", usar_valores_cliente: false }], especiais).valorTrabalho).toBe(100);
+  });
+  test("tabela especial aplica viagem, km e refeições sem alterar quantidades", () => {
+    const valores = [...especiais, { ...tarifa("2026-02-02", 240), cliente_id: "cliente-a", valor_hora_viagem: 80, valor_km: 3, valor_diaria_inteira: 140, valor_meia_diaria: 60 }];
+    const apontamento = { ...diaEspecial, viagem_ida_saida: "07:00", viagem_ida_chegada: "08:00", km_ida: 10, diaria_tipo: "inteira" };
+    expect(calcularValoresPeriodo([apontamento], valores)).toMatchObject({ horasTrabalhadas: 60, horasViagem: 60, km: 10, valorTrabalho: 240, valorViagem: 80, valorKm: 30, valorDiarias: 140, totalGeral: 490 });
+  });
+  test("snapshot financeiro e tarifas salvas permanecem independentes das tarifas atuais", () => {
+    const snapshotValores = structuredClone(especiais);
+    const snapshotFinanceiro = calcularValoresPeriodo([diaEspecial], snapshotValores);
+    const alterados = especiais.map((valor) => ({ ...valor, valor_hora_trabalhada: 999 }));
+    expect(calcularValoresPeriodo([diaEspecial], alterados).totalGeral).toBe(999);
+    expect(calcularValoresPeriodo([diaEspecial], snapshotValores).totalGeral).toBe(200);
+    expect(snapshotFinanceiro.totalGeral).toBe(200);
+  });
   test("total de cada apontamento inclui somente suas peças e soma igual ao relatório", () => {
     const valores = [tarifa("2026-01-01", 100), tarifa("2026-02-01", 200)];
     const dias = [

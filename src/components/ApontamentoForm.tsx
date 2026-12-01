@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { FloatingInput, FloatingTextarea } from "@/components/FloatingField";
 import { PartPicker, type SelectedPart } from "@/components/PartPicker";
 import { TimeWheelField } from "@/components/TimeWheelField";
@@ -37,7 +38,7 @@ import {
   validarApontamento,
   type Apontamento,
 } from "@/lib/apontamentos";
-import { formatCurrency, valorVigente } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, valorVigente } from "@/lib/financeiro";
 import { fetchPecas } from "@/lib/pecas";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 import { deleteApontamentoOffline, saveAgendamentoOffline, saveApontamentoOffline, saveApontamentoPecasOffline } from "@/lib/offline";
@@ -52,6 +53,7 @@ import { selecionarRefeicao, type DiariaTipo } from "@/lib/refeicoes";
 type FormState = {
   data: string;
   cliente_id: string | null;
+  usar_valores_cliente: boolean;
   maquina_servico: string;
   viagem_ida_saida: string;
   viagem_ida_chegada: string;
@@ -83,6 +85,7 @@ function initialState(a?: Apontamento, draft?: ApontamentoDraft): FormState {
   return {
     data: a?.data ?? draft?.data ?? todayISO(),
     cliente_id: a?.cliente_id ?? draft?.clienteId ?? null,
+    usar_valores_cliente: a?.usar_valores_cliente ?? false,
     maquina_servico: a?.maquina_servico ?? draft?.servico ?? "",
     viagem_ida_saida: normalizeTime(a?.viagem_ida_saida),
     viagem_ida_chegada: normalizeTime(a?.viagem_ida_chegada),
@@ -279,6 +282,7 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
     setForm((prev) => ({
       ...prev,
       cliente_id: origem.cliente_id,
+      usar_valores_cliente: false,
       maquina_servico: origem.maquina_servico ?? "",
       ...(opcoes.km ? { km_ida: base.km_ida, km_volta: base.km_volta } : {}),
       ...(opcoes.despesas ? { diaria_tipo: base.diaria_tipo, pedagio: base.pedagio, outras_despesas: base.outras_despesas, outras_despesas_descricao: base.outras_despesas_descricao } : {}),
@@ -304,6 +308,7 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
     return {
       data: form.data,
       cliente_id: form.cliente_id as string,
+      usar_valores_cliente: form.usar_valores_cliente ?? false,
       maquina_servico: form.maquina_servico.trim() || null,
       viagem_ida_saida: t(form.viagem_ida_saida),
       viagem_ida_chegada: t(form.viagem_ida_chegada),
@@ -329,7 +334,10 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
   const totais = useMemo(() => calcularTotais(payload), [payload]);
   const validacoes = useMemo(() => validarApontamento(payload), [payload]);
   const validation = useMemo(() => apontamentoValidationSchema.safeParse(payload), [payload]);
-  const valorAtual = useMemo(() => valorVigente(form.data, valores), [form.data, valores]);
+  const temTabelaCliente = Boolean(form.cliente_id && valores.some((valor) => valor.cliente_id === form.cliente_id));
+  const valorAtual = useMemo(() => valorVigente(form.data, valores, form.usar_valores_cliente ? form.cliente_id : null), [form.data, form.cliente_id, form.usar_valores_cliente, valores]);
+  const financeiro = useMemo(() => calcularValoresPeriodo([payload], valores), [payload, valores]);
+  const totalPecas = pecasSelecionadas.reduce((total, peca) => total + peca.preco * Number(peca.quantidade || 0), 0);
   const retornoKm = totais.km * (valorAtual?.valor_km ?? 0);
 
   const salvar = useMutation({
@@ -435,7 +443,7 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
               {dataChipLabel(form.data)}
               <input aria-label="Data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
             </label>
-            <ClienteSelect variant="card" clientes={clientes} value={form.cliente_id} onChange={(id) => set("cliente_id", id)} recentIds={recentIds} />
+            <ClienteSelect variant="card" clientes={clientes} value={form.cliente_id} onChange={(id) => setForm((prev) => ({ ...prev, cliente_id: id, usar_valores_cliente: false }))} recentIds={recentIds} />
             {editandoMaquina ? (
               <div className="ios-group p-3">
                 <FloatingInput id="maquina" label="Máquina / Serviço (opcional)" value={form.maquina_servico} onChange={(e) => set("maquina_servico", e.target.value)} onBlur={() => setEditandoMaquina(false)} />
@@ -559,6 +567,8 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
             <div className="flex-1"><p className="text-xs text-muted-foreground">KM rodados</p><p className="text-lg font-bold tabular-nums">{totais.km} km</p></div>
             <p className="text-right text-sm font-semibold tabular-nums">{formatCurrency(retornoKm)}<span className="block text-xs font-normal text-muted-foreground">Retorno KM</span></p>
           </div>
+          {temTabelaCliente ? <div className="ios-group flex items-center justify-between gap-3 p-4"><Label htmlFor="usar-valores-cliente" className="leading-5">Usar valores especiais deste cliente</Label><Switch id="usar-valores-cliente" checked={form.usar_valores_cliente ?? false} onCheckedChange={(checked) => set("usar_valores_cliente", checked)} /></div> : null}
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold"><span>Total do apontamento</span><span className="tabular-nums text-primary">{formatCurrency(financeiro.totalGeral + totalPecas)}</span></div>
 
           {apontamento ? (
             <AlertDialog>

@@ -6,8 +6,10 @@ import { toast } from "sonner";
 
 import { PageShell, Section } from "@/components/PageShell";
 import { FloatingInput } from "@/components/FloatingField";
+import { FloatingSelect } from "@/components/FloatingField";
+import { ClienteSelect } from "@/components/ClienteSelect";
 import { Button } from "@/components/ui/button";
-import { fetchValores, formatDateBR, todayISO } from "@/lib/apontamentos";
+import { fetchClientes, fetchValores, formatDateBR, todayISO } from "@/lib/apontamentos";
 import { formatCurrency, valorVigente, type ValorVigencia } from "@/lib/financeiro";
 import { saveValorOffline } from "@/lib/offline";
 
@@ -43,14 +45,33 @@ function Valores() {
   const [draft, setDraft] = useState<Draft>(blank);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [tabela, setTabela] = useState<"padrao" | "cliente">("padrao");
+  const [clienteId, setClienteId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { data: valores = [] } = useQuery({ queryKey: ["valores"], queryFn: fetchValores });
-  const maisRecente = useMemo(() => valores[0], [valores]);
-  const temValorVigente = !!valorVigente(todayISO(), valores);
+  const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: fetchClientes });
+  const selecionados = useMemo(() => valores.filter((valor) => tabela === "padrao" ? valor.cliente_id == null : Boolean(clienteId) && valor.cliente_id === clienteId), [valores, tabela, clienteId]);
+  const maisRecente = selecionados[0];
+  const temValorVigente = selecionados.some((valor) => valor.vigencia <= todayISO());
+  const clientesEspeciais = clientes.filter((cliente) => valores.some((valor) => valor.cliente_id === cliente.id));
+  const trocarTabela = (tipo: "padrao" | "cliente", id: string | null) => {
+    setTabela(tipo); setClienteId(id); setShowForm(false); setEditingId(null); setDraft(blank());
+  };
+  const novo = () => {
+    if (tabela === "cliente" && !clienteId) return;
+    const padrao = tabela === "cliente" && selecionados.length === 0 ? valorVigente(todayISO(), valores) : null;
+    setDraft(padrao ? {
+      vigencia: todayISO(), valor_hora_trabalhada: String(padrao.valor_hora_trabalhada),
+      valor_hora_viagem: String(padrao.valor_hora_viagem), valor_km: String(padrao.valor_km),
+      almoco: String(padrao.valor_meia_diaria), janta: String(padrao.valor_diaria_inteira - padrao.valor_meia_diaria),
+    } : blank());
+    setEditingId(null); setShowForm(true);
+  };
 
   const salvar = useMutation({
     mutationFn: () => saveValorOffline({
       id: editingId ?? crypto.randomUUID(),
+      cliente_id: tabela === "cliente" ? clienteId : null,
       vigencia: draft.vigencia,
       valor_hora_trabalhada: numberValue(draft.valor_hora_trabalhada),
       valor_hora_viagem: numberValue(draft.valor_hora_viagem),
@@ -91,7 +112,14 @@ function Valores() {
   ] as const;
 
   return (
-    <PageShell title="Valores" subtitle={maisRecente ? `Última vigência: ${formatDateBR(maisRecente.vigencia)}` : "Defina os valores cobrados"} backTo="/mais" action={<Button size="icon" className="rounded-xl bg-brand-header text-brand-header-foreground" aria-label="Cadastrar novos valores" onClick={() => { setDraft(blank()); setEditingId(null); setShowForm(true); }}><Plus className="h-5 w-5" /></Button>}>
+    <PageShell title="Valores" subtitle={maisRecente ? `Última vigência: ${formatDateBR(maisRecente.vigencia)}` : "Defina os valores cobrados"} backTo="/mais" action={<Button size="icon" className="rounded-xl bg-brand-header text-brand-header-foreground" aria-label="Cadastrar novos valores" disabled={tabela === "cliente" && !clienteId} onClick={novo}><Plus className="h-5 w-5" /></Button>}>
+      <div className="space-y-3">
+        <FloatingSelect id="tabela-valores" label="Tabela" value={tabela} onChange={(event) => trocarTabela(event.target.value === "cliente" ? "cliente" : "padrao", clienteId)}>
+          <option value="padrao">Padrão</option><option value="cliente">Cliente específico</option>
+        </FloatingSelect>
+        {tabela === "cliente" ? <ClienteSelect clientes={clientes} value={clienteId} onChange={(id) => trocarTabela("cliente", id)} /> : null}
+        {clientesEspeciais.length > 0 ? <div className="flex flex-wrap gap-2">{clientesEspeciais.map((cliente) => <Button key={cliente.id} variant="secondary" size="sm" className="h-auto whitespace-normal rounded-full text-xs" onClick={() => trocarTabela("cliente", cliente.id)}>{cliente.nome}</Button>)}</div> : null}
+      </div>
       {!temValorVigente && (
         <div className="mx-4 mb-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning-foreground">
           <p className="font-semibold">Nenhum valor vigente para hoje</p>
@@ -116,10 +144,10 @@ function Valores() {
         </Button>
       </Section> : null}
 
-      <Section title="Histórico" hint={`${valores.length} alteração(ões)`}>
-        {valores.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum valor cadastrado.</p> : (
+      <Section title="Histórico" hint={`${selecionados.length} alteração(ões)`}>
+        {selecionados.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum valor cadastrado.</p> : (
           <ul className="space-y-3">
-            {valores.map((valor) => (
+            {selecionados.map((valor) => (
               <li key={valor.id} className="rounded-xl bg-secondary/60 px-3">
                 <Button type="button" variant="ghost" className="h-auto w-full justify-start rounded-xl px-0 py-3 text-left font-normal" onClick={() => edit(valor)}>
                   <span className="min-w-0">

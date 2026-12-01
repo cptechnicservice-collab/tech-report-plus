@@ -92,7 +92,7 @@ function Resumos() {
     [apontamentos, periodo],
   );
   const financeiro = useMemo(
-    () => calcularValoresPeriodo(doPeriodo, valores),
+    () => calcularValoresPeriodo(doPeriodo, valores, { tabela: "auto" }),
     [doPeriodo, valores],
   );
   const { data: apontamentoPecas = [] } = useQuery({

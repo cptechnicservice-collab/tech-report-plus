@@ -27,6 +27,7 @@ export type Cliente = {
 
 export type Apontamento = {
   id: string;
+  usar_valores_cliente?: boolean;
   data: string;
   cliente_id: string;
   maquina_servico: string | null;

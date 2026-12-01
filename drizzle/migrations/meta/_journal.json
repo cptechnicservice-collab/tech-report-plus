@@ -225,6 +225,13 @@
       "when": 1795466652695,
       "tag": "0031_add_cliente_endereco_remetente",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796161874560,
+      "tag": "0032_add_valores_especiais_cliente",
+      "breakpoints": true
     }
   ]
 }

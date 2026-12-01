@@ -57,9 +57,9 @@ export const TAMANHOS: Record<
   TamanhoEtiqueta,
   { label: string; descricao: string; w: number; h: number }
 > = {
-  grande: { label: "Grande", descricao: "10 × 14,8 cm", w: 100, h: 148 },
-  media: { label: "Média", descricao: "10 × 7,4 cm", w: 100, h: 74 },
-  pequena: { label: "Pequena", descricao: "7 × 5,9 cm", w: 70, h: 59 },
+  grande: { label: "Grande", descricao: "9,5 × 13,8 cm", w: 95, h: 138 },
+  media: { label: "Média", descricao: "9,5 × 6,8 cm", w: 95, h: 68 },
+  pequena: { label: "Pequena", descricao: "6,3 × 5,4 cm", w: 63, h: 54 },
 };
 export const TAMANHO_PADRAO: TamanhoEtiqueta = "media";
 export const A4 = { w: 210, h: 297 };

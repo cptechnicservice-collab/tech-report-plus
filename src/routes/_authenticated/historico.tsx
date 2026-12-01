@@ -71,7 +71,7 @@ function Historico() {
   const pecasQuery = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas, networkMode: "always" });
   const valoresDiarios = useMemo(() => new Map(apontamentos.map((apontamento) => [
     apontamento.id,
-    calcularValorApontamento(apontamento, valoresQuery.data ?? [], pecasQuery.data ?? []),
+    calcularValorApontamento(apontamento, valoresQuery.data ?? [], pecasQuery.data ?? [], { tabela: "auto" }),
   ])), [apontamentos, valoresQuery.data, pecasQuery.data]);
 
   const filtrados = useMemo(() => {

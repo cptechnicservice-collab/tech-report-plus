@@ -75,15 +75,18 @@ describe("etiqueta de envio", () => {
       expect(p.h).toBe(TAMANHOS[t].h);
       expect(p.x).toBeCloseTo((A4.w - p.w) / 2, 6);
       expect(p.y).toBeCloseTo((A4.h - p.h) / 2, 6);
-      expect(p.x).toBeGreaterThan(0);
-      expect(p.y).toBeGreaterThan(0);
-      expect(p.x + p.w).toBeLessThan(A4.w);
-      expect(p.y + p.h).toBeLessThan(A4.h);
+      expect(p.x).toBeGreaterThanOrEqual(8);
+      expect(p.y).toBeGreaterThanOrEqual(8);
+      expect(A4.w - p.x - p.w).toBeGreaterThanOrEqual(8);
+      expect(A4.h - p.y - p.h).toBeGreaterThanOrEqual(8);
     }
-    expect(TAMANHOS.pequena.w).toBe(70);
+    expect(TAMANHOS.pequena.w).toBe(63);
   });
-  it("tamanhos continuam os mesmos", () => {
-    expect([TAMANHOS.grande.h, TAMANHOS.media.h, TAMANHOS.pequena.h]).toEqual([148, 74, 59]);
+  it.each([["grande", 95, 138, 2, 2], ["media", 95, 68, 2, 4], ["pequena", 63, 54, 3, 5]] as const)("%s cabe na grade com margem mínima de 8 mm", (t, w, h, colunas, linhas) => {
+    expect(TAMANHOS[t].w).toBe(w);
+    expect(TAMANHOS[t].h).toBe(h);
+    expect((A4.w - TAMANHOS[t].w * colunas) / 2).toBeGreaterThanOrEqual(8);
+    expect((A4.h - TAMANHOS[t].h * linhas) / 2).toBeGreaterThanOrEqual(8);
   });
   it("ViaCEP não sobrescreve o que foi digitado", () => {
     const r = mergeViaCep(
