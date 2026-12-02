@@ -2,7 +2,7 @@ import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, PackagePlus, Save, Trash2, X } from "lucide-react";
+import { FileText, PackagePlus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell, Section } from "@/components/PageShell";
@@ -14,7 +14,8 @@ import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
 import { saveRelatorioOffline } from "@/lib/offline";
-import { fetchRelatorioSalvo, numeroRelatorio } from "@/lib/relatorios";
+import { fetchRelatorioSalvo, numeroRelatorio, reconstruirRelatorio, statusPagamento, type RelatorioSalvo } from "@/lib/relatorios";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 import { FloatingInput, FloatingSelect } from "@/components/FloatingField";
 
@@ -130,6 +131,12 @@ function Relatorio() {
   const [activePeriod, setActivePeriod] = useState<PeriodKind>("month");
   const [generating, setGenerating] = useState(false);
   const [pecaId, setPecaId] = useState("");
+  const [previaAtualizada, setPreviaAtualizada] = useState<RelatorioSalvo | null>(null);
+  const [comparacao, setComparacao] = useState<{ antes: RelatorioSalvo; depois: RelatorioSalvo } | null>(null);
+  const [usarValoresAtuais, setUsarValoresAtuais] = useState(false);
+  const [incluirPecas, setIncluirPecas] = useState(false);
+  const [atualizando, setAtualizando] = useState(false);
+  const [avisoRecebido, setAvisoRecebido] = useState(false);
   const [pecasSelecionadas, setPecasSelecionadas] = useState<Array<Omit<ReportPartItem, "quantidade"> & { quantidade: number | "" }>>([]);
   const initializedReportId = useRef<string | null>(null);
   const draftReportId = useRef(crypto.randomUUID());
@@ -139,14 +146,15 @@ function Relatorio() {
   const { data: valores = [] } = useQuery({ queryKey: ["valores"], queryFn: fetchValores });
   const { data: pecas = [] } = useQuery({ queryKey: ["pecas"], queryFn: fetchPecas });
   const { data: apontamentoPecas = [] } = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas });
-  const { data: relatorioEmEdicao } = useQuery({
+  const { data: relatorioSalvo } = useQuery({
     queryKey: ["relatorio-completo", search.relatorio],
     queryFn: () => { if (!search.relatorio) throw new Error("Relatório não encontrado"); return fetchRelatorioSalvo(search.relatorio); },
     enabled: Boolean(search.relatorio), meta: { heavy: true }, networkMode: "always",
   });
+  const relatorioEmEdicao = previaAtualizada?.id === search.relatorio ? previaAtualizada : relatorioSalvo;
   const apontamentosDisponiveis = relatorioEmEdicao?.apontamentos_snapshot ?? apontamentos;
   const valoresDisponiveis = relatorioEmEdicao?.valores_snapshot ?? valores;
-  const temTabelaCliente = Boolean(clienteId && valoresDisponiveis.some((valor) => valor.cliente_id === clienteId));
+  const temTabelaCliente = Boolean(clienteId && (relatorioEmEdicao && usarValoresAtuais ? valores : valoresDisponiveis).some((valor) => valor.cliente_id === clienteId));
   const tabelaEfetiva = tabela === "cliente" && !temTabelaCliente ? "auto" : tabela;
   const valoresParaSalvar = useMemo(() => relatorioEmEdicao?.valores_snapshot ?? valoresDisponiveis
     .filter((valor) => valor.cliente_id == null || (tabelaEfetiva !== "padrao" && valor.cliente_id === clienteId))
@@ -159,6 +167,7 @@ function Relatorio() {
     setInicio(relatorioEmEdicao.inicio);
     setFim(relatorioEmEdicao.fim);
     setActivePeriod("custom");
+    setTabela(relatorioEmEdicao.valores_snapshot.find((valor) => valor.tabela_usada)?.tabela_usada ?? "auto");
     setPecasSelecionadas(structuredClone(relatorioEmEdicao.pecas_snapshot));
   }, [relatorioEmEdicao]);
   const invalidPeriod = Boolean(inicio && fim && inicio > fim);
@@ -170,8 +179,8 @@ function Relatorio() {
     [apontamentosDisponiveis, clienteId, inicio, fim, invalidPeriod],
   );
   const filtrados = useMemo(
-    () => apontamentosDisponiveis.filter((item) => (clienteId === "all" || item.cliente_id === clienteId) && item.data >= inicio && item.data <= fim),
-    [apontamentosDisponiveis, clienteId, inicio, fim],
+    () => relatorioEmEdicao?.apontamentos_snapshot ?? apontamentosDisponiveis.filter((item) => (clienteId === "all" || item.cliente_id === clienteId) && item.data >= inicio && item.data <= fim),
+    [apontamentosDisponiveis, clienteId, inicio, fim, relatorioEmEdicao],
   );
   const totais = somarTotais(filtrados);
   const financeiros = useMemo(() => relatorioEmEdicao?.financeiro_snapshot ?? calcularValoresPeriodo(filtrados, valoresDisponiveis, { tabela: tabelaEfetiva }), [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao]);
@@ -188,6 +197,7 @@ function Relatorio() {
     return [...grouped.values()];
   }, [apontamentoPecas, filtrados, relatorioEmEdicao]);
   const pecasCombinadas = useMemo(() => {
+    if (relatorioEmEdicao) return pecasSelecionadas.map((item) => ({ ...item, quantidade: item.quantidade === "" ? 0 : item.quantidade }));
     const grouped = new Map<string, ReportPartItem>();
     [...pecasDosApontamentos, ...pecasSelecionadas].forEach((item) => {
       const quantity = item.quantidade === "" ? 0 : item.quantidade;
@@ -197,7 +207,7 @@ function Relatorio() {
       else grouped.set(key, { ...item, id: key, quantidade: quantity });
     });
     return [...grouped.values()];
-  }, [pecasDosApontamentos, pecasSelecionadas]);
+  }, [pecasDosApontamentos, pecasSelecionadas, relatorioEmEdicao]);
   const totalPecas = useMemo(
     () => pecasCombinadas.reduce((total, peca) => total + peca.preco * peca.quantidade, 0),
     [pecasCombinadas],
@@ -205,6 +215,32 @@ function Relatorio() {
   const totalDespesasSalvas = relatorioEmEdicao?.total_despesas ?? 0;
   const descontoSalvo = relatorioEmEdicao?.desconto ?? 0;
   const totalRelatorio = Math.max(0, financeiros.totalGeral + totalPecas + totalDespesasSalvas - descontoSalvo);
+
+  const prepararAtualizacao = async () => {
+    if (!relatorioEmEdicao || !inicio || !fim || invalidPeriod || !pecasValidas) return;
+    setAtualizando(true);
+    try {
+      const [atuais, tarifas, partes] = await Promise.all([
+        queryClient.fetchQuery({ queryKey: ["apontamentos"], queryFn: fetchApontamentos, staleTime: 0, networkMode: "always" }),
+        usarValoresAtuais ? queryClient.fetchQuery({ queryKey: ["valores"], queryFn: fetchValores, staleTime: 0, networkMode: "always" }) : Promise.resolve(valores),
+        incluirPecas ? queryClient.fetchQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas, staleTime: 0, networkMode: "always" }) : Promise.resolve([]),
+      ]);
+      const antes = { ...relatorioEmEdicao, pecas_snapshot: pecasCombinadas, total_pecas: totalPecas, total_geral: totalRelatorio };
+      const depois = reconstruirRelatorio(antes, atuais, tarifas, {
+        inicio, fim, usarValoresAtuais, tabela: tabelaEfetiva,
+        incluirPecas, apontamentoPecas: partes,
+      });
+      if (depois.apontamentos_snapshot.length === 0) {
+        toast.warning("Nenhum apontamento no período selecionado");
+        return;
+      }
+      setComparacao({ antes, depois });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar os apontamentos");
+    } finally {
+      setAtualizando(false);
+    }
+  };
 
   const shortcut = (kind: "week" | "lastWeek" | "month") => {
     const [start, end] = getShortcut(kind);
@@ -259,6 +295,7 @@ function Relatorio() {
       if (!cliente || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0) throw new Error("Selecione um cliente com apontamentos no período.");
       if (!pecasValidas) throw new Error("Informe uma quantidade maior que zero para cada peça.");
       const report = {
+        ...(relatorioEmEdicao ?? {}),
         id: relatorioEmEdicao?.id ?? draftReportId.current,
         numero_relatorio: relatorioEmEdicao?.numero_relatorio ?? numeroRelatorio(draftReportId.current),
         cliente_id: cliente.id,
@@ -278,7 +315,7 @@ function Relatorio() {
         total_despesas: relatorioEmEdicao?.total_despesas ?? 0,
         desconto: descontoSalvo,
         status_relatorio: relatorioEmEdicao?.status_relatorio ?? "pendente" as const,
-        pagamento_status: relatorioEmEdicao?.pagamento_status ?? "pendente" as const,
+        pagamento_status: statusPagamento(totalRelatorio, relatorioEmEdicao?.valor_recebido ?? 0),
         valor_recebido: relatorioEmEdicao?.valor_recebido ?? 0,
         data_recebimento: relatorioEmEdicao?.data_recebimento ?? null,
         forma_pagamento: relatorioEmEdicao?.forma_pagamento ?? null,
@@ -287,6 +324,8 @@ function Relatorio() {
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
+      queryClient.setQueryData(["relatorio-completo", result.record.id], result.record);
+      if (relatorioEmEdicao) setPreviaAtualizada(result.record);
       const action = relatorioEmEdicao ? "atualizado" : "salvo";
       toast.success(result.queued ? `Relatório ${action} no aparelho — será enviado quando houver conexão` : `Relatório ${action}`);
     },
@@ -328,6 +367,39 @@ function Relatorio() {
 
   return (
     <PageShell title={relatorioEmEdicao ? "Editar relatório" : "Relatório"} subtitle={relatorioEmEdicao ? "Documento salvo" : "Cliente e período"} backTo={relatorioEmEdicao ? "/relatorios-salvos" : "/historico"}>
+      {relatorioEmEdicao ? <Section title="Atualizar apontamentos">
+        <Button type="button" variant="outline" className="min-h-12 w-full whitespace-normal" disabled={atualizando || save.isPending || invalidPeriod || !inicio || !fim || !pecasValidas} onClick={() => void prepararAtualizacao()}>
+          <RefreshCw className="mr-2 h-5 w-5 shrink-0" />{atualizando ? "Buscando apontamentos..." : "Atualizar com apontamentos atuais"}
+        </Button>
+        <FloatingSelect id="report-precos" label="Preços" value={usarValoresAtuais ? "atuais" : "congelados"} onChange={(event) => setUsarValoresAtuais(event.target.value === "atuais")}>
+          <option value="congelados">Manter os do relatório</option>
+          <option value="atuais">Usar valores atuais</option>
+        </FloatingSelect>
+        <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={incluirPecas} onChange={(event) => setIncluirPecas(event.target.checked)} className="h-5 w-5 accent-primary" />Incluir peças lançadas nos apontamentos</label>
+      </Section> : null}
+      <AlertDialog open={Boolean(comparacao)} onOpenChange={(open) => { if (!open) setComparacao(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Confirmar atualização?</AlertDialogTitle><AlertDialogDescription>Antes → Depois. A prévia será atualizada; para gravar, toque em Atualizar.</AlertDialogDescription></AlertDialogHeader>
+          {comparacao ? <dl className="space-y-2 text-sm">
+            <div>Dias: {new Set(comparacao.antes.apontamentos_snapshot.map((item) => item.data)).size} → {new Set(comparacao.depois.apontamentos_snapshot.map((item) => item.data)).size}</div>
+            <div>Trabalho: {formatMinutes(comparacao.antes.financeiro_snapshot.horasTrabalhadas)} → {formatMinutes(comparacao.depois.financeiro_snapshot.horasTrabalhadas)}</div>
+            <div>Viagem: {formatMinutes(comparacao.antes.financeiro_snapshot.horasViagem)} → {formatMinutes(comparacao.depois.financeiro_snapshot.horasViagem)}</div>
+            <div>KM: {comparacao.antes.financeiro_snapshot.km} → {comparacao.depois.financeiro_snapshot.km}</div>
+            <div className="font-semibold">Total: {formatCurrency(comparacao.antes.total_geral)} → {formatCurrency(comparacao.depois.total_geral)}</div>
+          </dl> : null}
+          <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => {
+            if (!comparacao) return;
+            setPreviaAtualizada(comparacao.depois);
+            setInicio(comparacao.depois.inicio);
+            setFim(comparacao.depois.fim);
+            setActivePeriod("custom");
+            setPecasSelecionadas(structuredClone(comparacao.depois.pecas_snapshot));
+          }}>Confirmar</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={avisoRecebido} onOpenChange={setAvisoRecebido}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Recebimento acima do total</AlertDialogTitle><AlertDialogDescription>Já foram recebidos {formatCurrency(relatorioEmEdicao?.valor_recebido ?? 0)}, acima do novo total de {formatCurrency(totalRelatorio)}. O recebimento será mantido.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => save.mutate()}>Gravar mesmo assim</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
       {clienteId ? <RecebimentosAvulsosSection clienteId={clienteId === "all" ? undefined : clienteId} inicio={inicio} fim={fim} editable={false} /> : null}
       <Section title="Dados do relatório">
         <FloatingSelect label="Cliente" id="report-client" value={clienteId} disabled={Boolean(relatorioEmEdicao)} onChange={(event) => selectCliente(event.target.value)}>
@@ -336,7 +408,7 @@ function Relatorio() {
             {relatorioEmEdicao && !clientes.some((item) => item.id === clienteId) ? <option value={clienteId}>{relatorioEmEdicao.cliente_nome}</option> : null}
             {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.nome}</option>)}
         </FloatingSelect>
-        {!relatorioEmEdicao ? <FloatingSelect id="report-tabela" label="Valores" value={tabelaEfetiva} onChange={(event) => setTabela(event.target.value === "padrao" ? "padrao" : event.target.value === "cliente" ? "cliente" : "auto")}>
+        {!relatorioEmEdicao || usarValoresAtuais ? <FloatingSelect id="report-tabela" label="Valores" value={tabelaEfetiva} onChange={(event) => setTabela(event.target.value === "padrao" ? "padrao" : event.target.value === "cliente" ? "cliente" : "auto")}>
           <option value="auto">Automático (como apontado)</option>
           <option value="padrao">Padrão</option>
           {temTabelaCliente ? <option value="cliente">Especial do cliente</option> : null}
@@ -438,7 +510,10 @@ function Relatorio() {
         </dl>
       </Section>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0 || !pecasValidas || save.isPending} onClick={() => save.mutate()}>
+        <Button variant="outline" className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0 || !pecasValidas || save.isPending} onClick={() => {
+          if ((relatorioEmEdicao?.valor_recebido ?? 0) > totalRelatorio) setAvisoRecebido(true);
+          else save.mutate();
+        }}>
           <Save className="mr-2 h-5 w-5" /> {save.isPending ? "Salvando..." : relatorioEmEdicao ? "Atualizar" : "Salvar relatório"}
         </Button>
         <Button className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || generating} onClick={() => void generate()}>

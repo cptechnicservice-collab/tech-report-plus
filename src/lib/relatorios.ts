@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
-import type { TotaisFinanceiros, ValorVigencia } from "@/lib/financeiro";
+import { calcularValoresPeriodo, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import type { Parcela } from "@/lib/parcelas";
@@ -87,6 +88,55 @@ export const formasPagamento: Array<{ value: FormaPagamento; label: string }> = 
 export function statusPagamento(total: number, recebido: number): PagamentoStatus {
   if (recebido <= 0) return "pendente";
   return recebido >= total ? "pago" : "parcial";
+}
+
+/** Rebuild only the editable snapshots; identity, expenses and receipts stay intact. */
+export function reconstruirRelatorio(
+  relatorio: RelatorioSalvo,
+  apontamentos: ApontamentoComCliente[],
+  valores: ValorVigencia[],
+  opcoes: {
+    inicio?: string;
+    fim?: string;
+    usarValoresAtuais?: boolean;
+    tabela?: OpcoesTabela["tabela"];
+    pecas?: ReportPartItem[];
+    incluirPecas?: boolean;
+    apontamentoPecas?: ApontamentoPeca[];
+  } = {},
+): RelatorioSalvo {
+  const inicio = opcoes.inicio ?? relatorio.inicio;
+  const fim = opcoes.fim ?? relatorio.fim;
+  const clienteId = relatorio.cliente_id ?? relatorio.cliente_snapshot.id;
+  const itens = apontamentos.filter((item) => item.cliente_id === clienteId && item.data >= inicio && item.data <= fim);
+  const tabela = opcoes.usarValoresAtuais
+    ? opcoes.tabela ?? "auto"
+    : relatorio.valores_snapshot.find((valor) => valor.tabela_usada)?.tabela_usada ?? "auto";
+  const tarifas = opcoes.usarValoresAtuais
+    ? valores.filter((valor) => valor.cliente_id == null || (tabela !== "padrao" && valor.cliente_id === clienteId))
+      .map((valor) => ({ ...valor, tabela_usada: tabela }))
+    : relatorio.valores_snapshot;
+  const financeiro = calcularValoresPeriodo(itens, tarifas, { tabela });
+  const pecas = structuredClone(opcoes.pecas ?? relatorio.pecas_snapshot);
+  if (opcoes.incluirPecas) {
+    const ids = new Set(itens.map((item) => item.id));
+    const presentes = new Set(pecas.map((item) => item.id));
+    for (const peca of opcoes.apontamentoPecas ?? []) {
+      if (!ids.has(peca.apontamento_id) || presentes.has(peca.id)) continue;
+      // Older reports grouped appointment parts under this composite identifier.
+      const legado = `${peca.peca_id ?? peca.descricao}|${peca.codigo ?? ""}|${peca.unidade}|${peca.valor_unitario}`;
+      if (pecas.some((item) => item.id === legado || item.id.startsWith(`${legado}|`))) continue;
+      pecas.push({ id: peca.id, descricao: peca.descricao, codigo: peca.codigo, unidade: peca.unidade,
+        preco: peca.valor_unitario, quantidade: peca.quantidade, foto_data_url: peca.foto_data_url });
+      presentes.add(peca.id);
+    }
+  }
+  const totalPecas = pecas.reduce((sum, item) => sum + item.preco * item.quantidade, 0);
+  const total = Math.max(0, financeiro.totalGeral + totalPecas + relatorio.total_despesas - relatorio.desconto);
+  return structuredClone({ ...relatorio, inicio, fim, apontamentos_snapshot: itens,
+    financeiro_snapshot: financeiro, valores_snapshot: tarifas, pecas_snapshot: pecas,
+    total_servicos: financeiro.totalGeral, total_pecas: totalPecas, total_geral: total,
+    pagamento_status: statusPagamento(total, relatorio.valor_recebido) });
 }
 
 export function saldoRelatorio(relatorio: Pick<RelatorioSalvo, "total_geral" | "valor_recebido">) {

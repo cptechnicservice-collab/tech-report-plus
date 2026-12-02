@@ -226,3 +226,6 @@
 - [x] O PDF passou a trazer uma única etiqueta centralizada na folha A4, com linha tracejada de corte em volta; os três tamanhos continuam iguais e lembrados no aparelho.
 - [x] Saiu a escolha de quantidade e "Começar na posição"; a prévia mostra "Uma etiqueta por folha A4" e o aviso de cortar na tracejada.
 - [x] 181 testes passaram (incluindo a checagem de que só uma etiqueta é desenhada em cada tamanho), lint e verificação de tipos sem erros, compilação OK; prévia conferida em 390×844 com cliente real e as três folhas de exemplo vistas uma a uma. Nada publicado; iPhone físico e impressora não disponíveis.
+
+## Atualização dos relatórios salvos
+- [x] Atualização explícita com comparação, preços congelados ou atuais, peças sem duplicação e preservação dos recebimentos; testes sem navegador e sem publicação.

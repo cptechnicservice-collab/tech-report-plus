@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { numeroRelatorio, saldoRelatorio, statusPagamento } from "@/lib/relatorios";
+import { numeroRelatorio, reconstruirRelatorio, saldoRelatorio, statusPagamento, type RelatorioSalvo } from "@/lib/relatorios";
+import { calcularValoresPeriodo, type ValorVigencia } from "@/lib/financeiro";
+import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
+import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 
 describe("Situação financeira", () => {
   test.each([[100, 0, "pendente"], [100, -1, "pendente"], [100, 50, "parcial"], [100, 100, "pago"], [100, 120, "pago"]])("total %s, recebido %s => %s", (total, recebido, status) => {
@@ -17,5 +20,92 @@ describe("Número do relatório", () => {
     expect(numeroRelatorio("abc12345-6789-4000-8000-123456789012", date)).toBe("RT-2026-ABC123456789");
     expect(numeroRelatorio("abc12345-6789-4000-8000-123456789012", date)).toBe(numeroRelatorio("abc12345-6789-4000-8000-123456789012", date));
     expect(numeroRelatorio("def12345-6789-4000-8000-123456789012", date)).not.toBe(numeroRelatorio("abc12345-6789-4000-8000-123456789012", date));
+  });
+});
+
+const cliente: Cliente = { id: "cliente", nome: "CLIENTE", cidade: null, cnpj: null, contato: null,
+  telefone: null, ativo: true, observacoes: null, created_at: "2026-01-01", updated_at: "2026-01-01", user_id: "user" };
+const tarifa: ValorVigencia = { id: "tarifa", vigencia: "2026-01-01", valor_hora_trabalhada: 100,
+  valor_hora_viagem: 50, valor_km: 2, valor_diaria_inteira: 120, valor_meia_diaria: 60,
+  created_at: "2026-01-01", updated_at: "2026-01-01", user_id: "user", tabela_usada: "padrao" };
+function dia(id = "dia-1", data = "2026-12-01"): ApontamentoComCliente {
+  return { id, data, cliente_id: cliente.id, clientes: cliente, maquina_servico: null,
+    viagem_ida_saida: null, viagem_ida_chegada: null, trabalho_inicio: "08:00", trabalho_fim: "09:00",
+    intervalo_inicio: null, intervalo_fim: null, viagem_volta_saida: null, viagem_volta_chegada: null,
+    km_inicial: null, km_final: null, km_total: 10, km_ida: null, km_volta: null,
+    observacoes: null, diaria_tipo: "nenhuma", pedagio: 0, outras_despesas: 0, outras_despesas_descricao: null,
+    sync_status: "synced", synced_at: null, external_row_id: null, created_at: data, updated_at: data, user_id: "user" };
+}
+function salvo(): RelatorioSalvo {
+  const itens = [dia()];
+  return { id: "relatorio", numero_relatorio: "RT-2026-PERMANENTE", user_id: "user", cliente_id: cliente.id,
+    cliente_nome: cliente.nome, inicio: "2026-12-01", fim: "2026-12-01", total_servicos: 120,
+    total_pecas: 0, total_geral: 135, cliente_snapshot: cliente, apontamentos_snapshot: itens,
+    valores_snapshot: [tarifa], pecas_snapshot: [], financeiro_snapshot: calcularValoresPeriodo(itens, [tarifa]),
+    observacao_relatorio: "Não apagar", despesas_snapshot: [{ id: "despesa", descricao: "Estacionamento", valor: 20 }],
+    total_despesas: 20, desconto: 5, status_relatorio: "concluido", pagamento_status: "parcial", valor_recebido: 50,
+    data_recebimento: "2026-12-02", forma_pagamento: "pix", source_orcamento_id: "orcamento",
+    parcelas: [{ id: "parcela", numero: 1, total: 1, valor: 135, vencimento: "2026-12-10", pago_em: null, forma_pagamento: "pix" }], data_pagamento_prevista: "2026-12-10", created_at: "2026-12-01", updated_at: "2026-12-01" };
+}
+
+describe("Reconstrução explícita do relatório", () => {
+  test("preserva identidade, pagamento, observação, despesas, desconto e origem", () => {
+    const original = salvo();
+    const copia = structuredClone(original);
+    const result = reconstruirRelatorio(original, [{ ...dia(), trabalho_fim: "10:00" }], [tarifa]);
+    for (const key of ["id", "numero_relatorio", "created_at", "status_relatorio", "valor_recebido", "data_recebimento", "forma_pagamento", "parcelas", "data_pagamento_prevista", "observacao_relatorio", "despesas_snapshot", "total_despesas", "desconto", "source_orcamento_id"] as const) {
+      expect(result[key]).toEqual(original[key]);
+    }
+    expect(result.total_geral).toBe(235);
+    expect(result.pagamento_status).toBe("parcial");
+    expect(original).toEqual(copia);
+  });
+  test("inclui dia novo no período ampliado e exclui outro cliente e datas fora dele", () => {
+    const result = reconstruirRelatorio(salvo(), [dia(), dia("dia-2", "2026-12-02"), dia("fora", "2026-12-03"), { ...dia("outro"), cliente_id: "outro" }], [tarifa], { fim: "2026-12-02" });
+    expect(result.apontamentos_snapshot.map((item) => item.id)).toEqual(["dia-1", "dia-2"]);
+    expect(result.financeiro_snapshot.horasTrabalhadas).toBe(120);
+    expect(result.financeiro_snapshot.km).toBe(20);
+    expect(result.total_geral).toBe(255);
+    expect(result.fim).toBe("2026-12-02");
+  });
+  test("reflete diária adicionada ao apontamento", () => {
+    const result = reconstruirRelatorio(salvo(), [{ ...dia(), diaria_tipo: "inteira" }], [tarifa]);
+    expect(result.financeiro_snapshot.diariasInteiras).toBe(1);
+    expect(result.financeiro_snapshot.valorDiarias).toBe(120);
+    expect(result.total_geral).toBe(255);
+  });
+  test("mantém preços e tabela congelados por padrão", () => {
+    const atual = { ...tarifa, valor_hora_trabalhada: 300, cliente_id: cliente.id };
+    const result = reconstruirRelatorio(salvo(), [{ ...dia(), usar_valores_cliente: true }], [atual]);
+    expect(result.financeiro_snapshot.valorTrabalho).toBe(100);
+    expect(result.valores_snapshot).toEqual([tarifa]);
+  });
+  test("usa preços atuais e tabela escolhida apenas quando solicitado", () => {
+    const atual = { ...tarifa, valor_hora_trabalhada: 300, cliente_id: cliente.id };
+    const result = reconstruirRelatorio(salvo(), [dia()], [tarifa, atual], { usarValoresAtuais: true, tabela: "cliente" });
+    expect(result.financeiro_snapshot.valorTrabalho).toBe(300);
+    expect(result.total_geral).toBe(335);
+    expect(result.valores_snapshot.every((item) => item.tabela_usada === "cliente")).toBe(true);
+  });
+  test("mantém peças editadas e inclui peças do período uma única vez por id", () => {
+    const peca: ApontamentoPeca = { id: "lancamento", user_id: "user", apontamento_id: "dia-1", peca_id: "catalogo",
+      descricao: "Peça", codigo: null, unidade: "un", valor_unitario: 25, quantidade: 2, foto_data_url: null,
+      created_at: "2026-12-01", updated_at: "2026-12-01" };
+    const original = salvo();
+    original.pecas_snapshot = [{ id: "manual", descricao: "Manual", codigo: null, unidade: "un", preco: 10, quantidade: 3, foto_data_url: null }];
+    const result = reconstruirRelatorio(original, [dia()], [tarifa], { incluirPecas: true, apontamentoPecas: [peca, peca, { ...peca, id: "fora", apontamento_id: "fora" }] });
+    expect(result.total_pecas).toBe(80);
+    expect(result.pecas_snapshot).toHaveLength(2);
+    const repetido = reconstruirRelatorio(result, [dia()], [tarifa], { incluirPecas: true, apontamentoPecas: [peca] });
+    expect(repetido.total_pecas).toBe(80);
+    expect(repetido.pecas_snapshot).toEqual(result.pecas_snapshot);
+    expect(reconstruirRelatorio(original, [dia()], [tarifa], { apontamentoPecas: [peca] }).total_pecas).toBe(30);
+  });
+  test("recalcula situação sem reduzir recebimento acima do novo total", () => {
+    const original = { ...salvo(), valor_recebido: 200 };
+    const result = reconstruirRelatorio(original, [dia()], [tarifa]);
+    expect(result.total_geral).toBe(135);
+    expect(result.valor_recebido).toBe(200);
+    expect(result.pagamento_status).toBe("pago");
   });
 });
