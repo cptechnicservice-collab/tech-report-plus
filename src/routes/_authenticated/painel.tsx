@@ -42,6 +42,27 @@ export const Route = createFileRoute("/_authenticated/painel")({
   component: Resumo,
 });
 
+const LARGURA_BARRA = 6;
+const RAIO_BARRA = 3;
+
+/** Desenha um trecho da barra empilhada com cantos arredondados só onde precisa. */
+function caminhoBarra(x: number, y: number, altura: number, raioTopo: number, raioBase: number) {
+  const topo = Math.min(raioTopo, altura / 2);
+  const base = Math.min(raioBase, altura / 2);
+  const direita = x + LARGURA_BARRA;
+  return [
+    `M ${x} ${y + topo}`,
+    `A ${topo} ${topo} 0 0 1 ${x + topo} ${y}`,
+    `H ${direita - topo}`,
+    `A ${topo} ${topo} 0 0 1 ${direita} ${y + topo}`,
+    `V ${y + altura - base}`,
+    `A ${base} ${base} 0 0 1 ${direita - base} ${y + altura}`,
+    `H ${x + base}`,
+    `A ${base} ${base} 0 0 1 ${x} ${y + altura - base}`,
+    "Z",
+  ].join(" ");
+}
+
 function Resumo() {
   const { data: empresa } = useQuery({ queryKey: ["dados-empresa"], queryFn: fetchEmpresa });
   const hoje = todayISO();
@@ -88,17 +109,19 @@ function Resumo() {
     if (escala === "ano") {
       return Array.from({ length: 12 }, (_, index) => {
         const dia = `${mes.slice(0, 4)}-${String(index + 1).padStart(2, "0")}`;
-        return { dia, minutos: somarTotais(registrosDoPeriodo(doPeriodo, dia)).trabalho };
+        const totaisDia = somarTotais(registrosDoPeriodo(doPeriodo, dia));
+        return { dia, minutos: totaisDia.trabalho, viagem: totaisDia.viagem };
       });
     }
     const inicio = new Date(`${mes}-01T12:00:00`);
     const dias = new Date(inicio.getFullYear(), inicio.getMonth() + 1, 0).getDate();
     return Array.from({ length: dias }, (_, index) => {
       const dia = `${mes}-${String(index + 1).padStart(2, "0")}`;
-      return { dia, minutos: somarTotais(doPeriodo.filter((item) => item.data === dia)).trabalho };
+      const totaisDia = somarTotais(doPeriodo.filter((item) => item.data === dia));
+      return { dia, minutos: totaisDia.trabalho, viagem: totaisDia.viagem };
     });
   }, [mes, doPeriodo, escala]);
-  const maximoDia = Math.max(1, ...barras.map((item) => item.minutos));
+  const maximoDia = Math.max(1, ...barras.map((item) => item.minutos + item.viagem));
 
   return (
     <PageShell
@@ -123,12 +146,21 @@ function Resumo() {
         </div>
         <h2 className="mt-6 font-sans text-xs font-medium uppercase tracking-[0.2em] text-hero-label">Horas trabalhadas</h2>
         <p className="font-display mt-1 text-[60px] font-bold leading-tight tabular-nums">{formatDuracao(totais.trabalho)}</p>
-        <svg role="img" aria-label={`Horas trabalhadas por ${escala === "mes" ? "dia" : "mês"} em ${periodo}`} className="my-5 h-16 w-full" viewBox={`0 0 ${barras.length * 10} 64`} preserveAspectRatio="none">
-          {barras.map(({ dia, minutos }, index) => {
-            const altura = minutos > 0 ? Math.max(5, minutos / maximoDia * 60) : 0;
-            return <g key={dia}><title>{dia}: {formatDuracao(minutos)}</title><rect x={index * 10 + 1} y={0} width={6} height={64} rx={3} className="fill-hero-bar" /><rect x={index * 10 + 1} y={64 - altura} width={6} height={altura} rx={3} className="fill-primary" />{dia === hoje ? <rect x={index * 10 + 1} y={0} width={6} height={64} rx={3} className="fill-none stroke-primary-foreground/70" strokeWidth={1} /> : null}</g>;
+        <svg role="img" aria-label={`Horas trabalhadas e de viagem por ${escala === "mes" ? "dia" : "mês"} em ${periodo}`} className="mt-5 mb-3 h-16 w-full" viewBox={`0 0 ${barras.length * 10} 64`} preserveAspectRatio="none">
+          {barras.map(({ dia, minutos, viagem }, index) => {
+            const total = minutos + viagem;
+            const alturaTotal = total > 0 ? Math.max(5, (total / maximoDia) * 60) : 0;
+            const alturaViagem = total > 0 && viagem > 0 ? (viagem / total) * alturaTotal : 0;
+            const alturaTrabalho = alturaTotal - alturaViagem;
+            const x = index * 10 + 1;
+            const topo = 64 - alturaTotal;
+            return <g key={dia}><title>{dia}: {formatDuracao(minutos)} de trabalho{viagem > 0 ? ` · ${formatDuracao(viagem)} de viagem` : ""}</title><rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-hero-bar" />{alturaTrabalho > 0 ? (viagem > 0 ? <path d={caminhoBarra(x, topo + alturaViagem, alturaTrabalho, 0, RAIO_BARRA)} className="fill-primary" /> : <rect x={x} y={topo} width={LARGURA_BARRA} height={alturaTotal} rx={RAIO_BARRA} className="fill-primary" />) : null}{alturaViagem > 0 ? <path d={caminhoBarra(x, topo, alturaViagem, RAIO_BARRA, alturaTrabalho > 0 ? 0 : RAIO_BARRA)} className="fill-warning" /> : null}{dia === hoje ? <rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-none stroke-primary-foreground/70" strokeWidth={1} /> : null}</g>;
           })}
         </svg>
+        <div className="mb-5 flex items-center justify-center gap-4 text-[10px] font-medium text-hero-label">
+          <span className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full bg-primary" />Trabalho</span>
+          <span className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full bg-warning" />Viagem</span>
+        </div>
         <div className="-mx-2 grid grid-cols-[1fr_1fr_1.3fr] divide-x divide-primary-foreground/8 rounded-[24px] bg-hero-strip py-4">
           <div className="min-w-0 px-2 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">Viagem</p><p className="font-display mt-2 text-base font-bold tabular-nums">{formatDuracao(totais.viagem)}</p></div>
           <div className="min-w-0 px-2 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">Rodados</p><p className="font-display mt-2 text-base font-bold tabular-nums">{totais.km.toLocaleString("pt-BR")} <span className="text-[10px] font-medium">km</span></p></div>

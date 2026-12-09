@@ -229,3 +229,4 @@
 
 ## Atualização dos relatórios salvos
 - [x] Atualização explícita com comparação, preços congelados ou atuais, peças sem duplicação e preservação dos recebimentos; testes sem navegador e sem publicação.
+- [x] Gráfico de horas do Início agora empilha horas de viagem sobre as de trabalho, com legenda Trabalho/Viagem, nas escalas mês e ano.
