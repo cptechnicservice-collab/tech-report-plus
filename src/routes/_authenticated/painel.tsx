@@ -13,6 +13,7 @@ import { PageShell } from "@/components/PageShell";
 import { PagamentosCard } from "@/components/PagamentosAlertas";
 import { Button } from "@/components/ui/button";
 import {
+  type ApontamentoComCliente,
   fetchApontamentos,
   formatDateBR,
   somarTotais,
@@ -63,6 +64,15 @@ function caminhoBarra(x: number, y: number, altura: number, raioTopo: number, ra
   ].join(" ");
 }
 
+/** Selo do card de recente: mostra o que o dia realmente teve (trabalho, viagem ou quilômetros). */
+function seloRecente(a: ApontamentoComCliente) {
+  const t = somarTotais([a]);
+  if (t.trabalho > 0) return formatDuracao(t.trabalho);
+  if (t.viagem > 0) return `${formatDuracao(t.viagem)} viagem`;
+  if (t.km > 0) return `${t.km.toLocaleString("pt-BR")} km`;
+  return formatDuracao(0);
+}
+
 function Resumo() {
   const { data: empresa } = useQuery({ queryKey: ["dados-empresa"], queryFn: fetchEmpresa });
   const hoje = todayISO();
@@ -81,6 +91,9 @@ function Resumo() {
   );
   const totais = somarTotais(doPeriodo);
   const ultimos = doPeriodo.slice(0, 3);
+  const nomeEmpresa = (empresa?.nome_fantasia ?? "").trim() || empresaPadrao.nome_fantasia;
+  const horasExibidas = formatDuracao(totais.trabalho);
+  const tamanhoHoras = horasExibidas.length > 12 ? "text-[36px]" : horasExibidas.length > 9 ? "text-[46px]" : "text-[60px]";
 
   const moverMes = (diferenca: number) => {
     const [ano, numeroMes] = mes.split("-").map(Number);
@@ -97,7 +110,7 @@ function Resumo() {
 
   const dataCurta = (() => {
     const d = new Date(`${hoje}T12:00:00`);
-    const semana = d.toLocaleDateString("pt-BR", { weekday: "long" }).split("-")[0] ?? "";
+    const semana = d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
     const mesCurto = d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
     return `${semana.charAt(0).toUpperCase()}${semana.slice(1)}, ${d.getDate()} ${mesCurto}`;
   })();
@@ -127,7 +140,8 @@ function Resumo() {
     <PageShell
       compact
       brand={<BrandMark />}
-      title={(empresa ?? empresaPadrao).nome_fantasia}
+      title={nomeEmpresa}
+      titleTruncate
       subtitle={`CNPJ ${(empresa ?? empresaPadrao).cnpj} · ${dataCurta}`}
       action={
         <Link to="/mais" aria-label="Perfil e mais opções" className="press grid h-11 w-11 place-items-center rounded-full border border-border bg-card font-display text-sm font-bold">
@@ -145,7 +159,7 @@ function Resumo() {
           <Button type="button" variant="ghost" aria-label={escala === "mes" ? "Mostrar total do ano" : "Mostrar informações do mês"} onClick={() => setEscala(escala === "mes" ? "ano" : "mes")} className="h-11 shrink-0 rounded-full border border-primary-foreground/15 px-3 text-[10px] font-semibold text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">{escala === "mes" ? "Ver ano" : "Ver mês"}</Button>
         </div>
         <h2 className="mt-6 font-sans text-xs font-medium uppercase tracking-[0.2em] text-hero-label">Horas trabalhadas</h2>
-        <p className="font-display mt-1 text-[60px] font-bold leading-tight tabular-nums">{formatDuracao(totais.trabalho)}</p>
+        <p className={`font-display mt-1 whitespace-nowrap font-bold leading-tight tabular-nums ${tamanhoHoras}`}>{horasExibidas}</p>
         <svg role="img" aria-label={`Horas trabalhadas e de viagem por ${escala === "mes" ? "dia" : "mês"} em ${periodo}`} className="mt-5 mb-3 h-16 w-full" viewBox={`0 0 ${barras.length * 10} 64`} preserveAspectRatio="none">
           {barras.map(({ dia, minutos, viagem }, index) => {
             const total = minutos + viagem;
@@ -154,7 +168,8 @@ function Resumo() {
             const alturaTrabalho = alturaTotal - alturaViagem;
             const x = index * 10 + 1;
             const topo = 64 - alturaTotal;
-            return <g key={dia}><title>{dia}: {formatDuracao(minutos)} de trabalho{viagem > 0 ? ` · ${formatDuracao(viagem)} de viagem` : ""}</title><rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-hero-bar" />{alturaTrabalho > 0 ? (viagem > 0 ? <path d={caminhoBarra(x, topo + alturaViagem, alturaTrabalho, 0, RAIO_BARRA)} className="fill-primary" /> : <rect x={x} y={topo} width={LARGURA_BARRA} height={alturaTotal} rx={RAIO_BARRA} className="fill-primary" />) : null}{alturaViagem > 0 ? <path d={caminhoBarra(x, topo, alturaViagem, RAIO_BARRA, alturaTrabalho > 0 ? 0 : RAIO_BARRA)} className="fill-warning" /> : null}{dia === hoje ? <rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-none stroke-primary-foreground/70" strokeWidth={1} /> : null}</g>;
+            const fimDeSemana = escala === "mes" && [0, 6].includes(new Date(`${dia}T12:00:00`).getDay());
+            return <g key={dia}><title>{dia}: {formatDuracao(minutos)} de trabalho{viagem > 0 ? ` · ${formatDuracao(viagem)} de viagem` : ""}</title><rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-hero-bar" opacity={fimDeSemana ? 0 : 1} />{fimDeSemana ? <rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-black" opacity={0.5} /> : <rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-primary-foreground" opacity={0.09} />}{alturaTrabalho > 0 ? (viagem > 0 ? <path d={caminhoBarra(x, topo + alturaViagem, alturaTrabalho, 0, RAIO_BARRA)} className="fill-primary" /> : <rect x={x} y={topo} width={LARGURA_BARRA} height={alturaTotal} rx={RAIO_BARRA} className="fill-primary" />) : null}{alturaViagem > 0 ? <path d={caminhoBarra(x, topo, alturaViagem, RAIO_BARRA, alturaTrabalho > 0 ? 0 : RAIO_BARRA)} className="fill-warning" /> : null}{dia === hoje ? <rect x={x} y={0} width={LARGURA_BARRA} height={64} rx={RAIO_BARRA} className="fill-none stroke-primary-foreground/70" strokeWidth={1} /> : null}</g>;
           })}
         </svg>
         <div className="mb-5 flex items-center justify-center gap-4 text-[10px] font-medium text-hero-label">
@@ -162,7 +177,7 @@ function Resumo() {
           <span className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full bg-warning" />Viagem</span>
         </div>
         <div className="-mx-2 grid grid-cols-[1fr_1fr_1.3fr] divide-x divide-primary-foreground/8 rounded-[24px] bg-hero-strip py-4">
-          <div className="min-w-0 px-2 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">Viagem</p><p className="font-display mt-2 text-base font-bold tabular-nums">{formatDuracao(totais.viagem)}</p></div>
+          <div className="min-w-0 px-2 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">Viagem</p><p className={`font-display mt-2 whitespace-nowrap font-bold tabular-nums ${formatDuracao(totais.viagem).length > 8 ? "text-sm" : "text-base"}`}>{formatDuracao(totais.viagem)}</p></div>
           <div className="min-w-0 px-2 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">Rodados</p><p className="font-display mt-2 text-base font-bold tabular-nums">{totais.km.toLocaleString("pt-BR")} <span className="text-[10px] font-medium">km</span></p></div>
           <div className="min-w-0 px-1 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">A receber</p><p className="font-display mt-2 break-words text-sm font-bold text-money tabular-nums">{formatCurrency(aReceber)}</p></div>
         </div>
@@ -180,12 +195,14 @@ function Resumo() {
         </div>
         {isLoading ? <p className="ios-group p-4 text-sm text-muted-foreground">Carregando...</p> : ultimos.length === 0 ? (
           <div className="ios-group space-y-3 px-5 py-8 text-center"><p className="font-display font-bold">Nenhum apontamento neste {escala === "mes" ? "mês" : "ano"}</p><p className="text-sm text-muted-foreground">Registre o primeiro atendimento para começar a somar suas horas.</p><Button asChild className="rounded-full"><Link to="/novo" search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined }}><Plus />Novo apontamento</Link></Button></div>
-        ) : <ul className="space-y-2.5">{ultimos.map((a) => <li key={a.id}><Link to="/apontamento/$id" params={{ id: a.id }} className="press ios-group flex min-h-20 items-center gap-3 rounded-[22px] px-3 py-3"><span className="grid h-14 w-12 shrink-0 content-center rounded-[14px] bg-icon-bg text-center text-primary"><span className="font-display text-xl font-bold">{Number(a.data.slice(8, 10))}</span><span className="text-[9px] font-semibold uppercase">{new Date(`${a.data}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</span></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{a.clientes?.nome ?? "—"}</span><span className="mt-1 block text-xs text-muted-foreground">{diaRelativo(a.data)}</span></span><span className="font-display shrink-0 rounded-full bg-icon-bg px-3 py-2 text-xs font-bold text-primary tabular-nums">{formatDuracao(somarTotais([a]).trabalho)}</span></Link></li>)}</ul>}
+        ) : <ul className="space-y-2.5">{ultimos.map((a) => <li key={a.id}><Link to="/apontamento/$id" params={{ id: a.id }} className="press ios-group flex min-h-20 items-center gap-3 rounded-[22px] px-3 py-3"><span className="grid h-14 w-12 shrink-0 content-center rounded-[14px] bg-icon-bg text-center text-primary"><span className="font-display text-xl font-bold">{Number(a.data.slice(8, 10))}</span><span className="text-[9px] font-semibold uppercase">{new Date(`${a.data}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</span></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{a.clientes?.nome ?? "—"}</span><span className="mt-1 block text-xs text-muted-foreground">{diaRelativo(a.data)}</span></span><span className="font-display shrink-0 rounded-full bg-icon-bg px-3 py-2 text-xs font-bold text-primary tabular-nums">{seloRecente(a)}</span></Link></li>)}</ul>}
       </section>
 
       <PagamentosCard relatorios={relatorios} />
       <NovoRecebimentoAvulsoButton />
       <LembretesPainel />
+      {/* Folga extra: a barra flutuante e seu botão central ficam sobre o fim da página. */}
+      <div aria-hidden className="h-4" />
     </PageShell>
   );
 }

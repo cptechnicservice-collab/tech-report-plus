@@ -14,6 +14,7 @@ export function PageShell({
   centered,
   large,
   compact,
+  titleTruncate,
   children,
 }: {
   title: string;
@@ -25,6 +26,7 @@ export function PageShell({
   centered?: boolean;
   large?: boolean;
   compact?: boolean;
+  titleTruncate?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -56,7 +58,7 @@ export function PageShell({
           {centered || large || compact ? null : <p className="mb-2 inline-flex rounded-md bg-brand-header px-2 py-1 text-[0.62rem] font-bold uppercase text-brand-header-foreground">
             CP <span className="ml-1 text-primary">TECHNIC</span>
           </p>}
-          <h1 className={`font-display break-words font-bold leading-tight ${compact ? "text-[0.95rem] tracking-tight" : large ? "text-[2rem] tracking-tight" : centered ? "text-lg" : "text-[1.65rem] leading-none"}`}>{title}</h1>
+          <h1 className={`font-display ${titleTruncate ? "truncate" : "break-words"} font-bold leading-tight ${compact ? "text-[0.95rem] tracking-tight" : large ? "text-[2rem] tracking-tight" : centered ? "text-lg" : "text-[1.65rem] leading-none"}`}>{title}</h1>
           {subtitle ? (
             <p className={`text-muted-foreground ${compact ? "mt-0.5 text-[0.72rem] leading-snug" : "mt-1.5 text-sm"}`}>{subtitle}</p>
           ) : null}
