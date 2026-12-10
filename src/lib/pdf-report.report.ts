@@ -16,7 +16,7 @@ import type { ReportPartItem } from "./pdf-report.types";
 import { range, filePart, fileDate, shareOrDownloadPdf, shareOrDownloadBlob, dataUrlBytes, valorPorExtenso, imageUrlToDataUrl } from "./pdf-report.utils";
 import { drawDocumentHeader, drawDocumentFooter } from "./pdf-report.header";
 import { reportColors, drawReportSignatures } from "./pdf-report.layout";
-import { dadosClienteRelatorio, drawEntriesTable } from "./pdf-report.tables";
+import { drawEntriesTable } from "./pdf-report.tables";
 export async function generateClientReport(
   cliente: Cliente,
   apontamentos: ApontamentoComCliente[],
@@ -103,7 +103,7 @@ export async function generateClientReport(
   doc.setFillColor(...colors.light);
   doc.rect(0, infoTop, pageWidth, 17, "F");
   const infoColumns = [
-    { label: "CLIENTE", value: cliente.nome, detail: cliente.cnpj ? `CNPJ: ${cliente.cnpj}` : null, x: marginX, width: 78 },
+    { label: "CLIENTE", value: cliente.razao_social?.trim() || cliente.nome, detail: cliente.cnpj ? `CNPJ: ${cliente.cnpj}` : null, x: marginX, width: 78 },
     { label: "CIDADE", value: cliente.cidade || "Não informada", x: 94, width: 45 },
     { label: "PERÍODO", value: `${formatDateBR(inicio)} a ${formatDateBR(fim)}`, x: 143, width: 55 },
   ];
@@ -118,7 +118,11 @@ export async function generateClientReport(
     doc.text(label, x, infoTop + 5);
     doc.setTextColor(...colors.petroleum);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
+    doc.setFontSize(label === "CLIENTE" ? 6.5 : 9);
+    if (label === "CLIENTE") {
+      const textWidth = doc.getTextWidth(value);
+      if (textWidth > width) doc.setFontSize(6.5 * width / textWidth);
+    }
     const fitted = doc.splitTextToSize(value, width) as string[];
     doc.text(fitted[0] ?? "", x, infoTop + 10.5);
     if (detail) {
@@ -137,18 +141,7 @@ export async function generateClientReport(
   const descontoAplicado = Math.min(Math.max(0, desconto), subtotalComPecas);
   const totalComPecas = subtotalComPecas - descontoAplicado;
   const sortedEntries = [...apontamentos].sort((a, b) => a.data.localeCompare(b.data));
-  autoTable(doc, {
-    startY: 70,
-    margin: { left: marginX, right: marginX, bottom: 24 },
-    theme: "plain",
-    head: [["DADOS DO CLIENTE PARA FATURAMENTO", ""]],
-    body: dadosClienteRelatorio(cliente),
-    styles: { font: "helvetica", fontSize: 7.5, cellPadding: 1.6, overflow: "linebreak", textColor: colors.text },
-    headStyles: { fillColor: colors.lightBlue, textColor: colors.petroleum, fontStyle: "bold" },
-    columnStyles: { 0: { cellWidth: 40, fontStyle: "bold" }, 1: { cellWidth: 146 } },
-  });
-  const clientTable = doc as typeof doc & { lastAutoTable?: { finalY: number } };
-  drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX, (clientTable.lastAutoTable?.finalY ?? 70) + 4);
+  drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX);
 
   const reportTable = doc as typeof doc & { lastAutoTable?: { finalY: number } };
   const note = observacaoRelatorio.trim();

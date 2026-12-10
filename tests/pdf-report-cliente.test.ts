@@ -12,7 +12,7 @@ vi.mock("@/lib/pdf-report.utils", async (original) => ({
   shareOrDownloadPdf: compartilhar,
 }));
 
-test("PDF do relatório de orçamento recebe CNPJ e endereço recuperados sem gravar dados", async () => {
+test("PDF do relatório mantém razão social e CNPJ recuperados sem dados adicionais", async () => {
   const snapshot: Cliente = { id: "cliente", nome: "SIMONETTO", cidade: null, cnpj: null,
     contato: null, telefone: null, ativo: true, observacoes: null, user_id: "user",
     created_at: "2026-12-01", updated_at: "2026-12-01" };
@@ -28,9 +28,9 @@ test("PDF do relatório de orçamento recebe CNPJ e endereço recuperados sem gr
   const pdf = doc.output();
   expect(pdf).toContain("12.345.678/0001-90");
   expect(pdf).toContain("SIMONETTO LTDA");
-  expect(pdf).toContain("Rua Um, 92, Mondai / SC, CEP: 89893-000");
-  expect(pdf).toContain("fiscal@example.com");
-  expect(pdf).toContain("49999999999");
+  expect(pdf).not.toContain("Rua Um");
+  expect(pdf).not.toContain("fiscal@example.com");
+  expect(pdf).not.toContain("(49999999999) Tj");
   expect(pdf).toContain("RT-2026-TESTE");
   expect(financeiro.totalGeral).toBe(200);
 });
