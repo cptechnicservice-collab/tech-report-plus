@@ -16,7 +16,7 @@ import type { ReportPartItem } from "./pdf-report.types";
 import { range, filePart, fileDate, shareOrDownloadPdf, shareOrDownloadBlob, dataUrlBytes, valorPorExtenso, imageUrlToDataUrl } from "./pdf-report.utils";
 import { drawDocumentHeader, drawDocumentFooter } from "./pdf-report.header";
 import { reportColors, drawReportSignatures } from "./pdf-report.layout";
-import { drawEntriesTable } from "./pdf-report.tables";
+import { dadosClienteRelatorio, drawEntriesTable } from "./pdf-report.tables";
 export async function generateClientReport(
   cliente: Cliente,
   apontamentos: ApontamentoComCliente[],
@@ -137,7 +137,18 @@ export async function generateClientReport(
   const descontoAplicado = Math.min(Math.max(0, desconto), subtotalComPecas);
   const totalComPecas = subtotalComPecas - descontoAplicado;
   const sortedEntries = [...apontamentos].sort((a, b) => a.data.localeCompare(b.data));
-  drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX);
+  autoTable(doc, {
+    startY: 70,
+    margin: { left: marginX, right: marginX, bottom: 24 },
+    theme: "plain",
+    head: [["DADOS DO CLIENTE PARA FATURAMENTO", ""]],
+    body: dadosClienteRelatorio(cliente),
+    styles: { font: "helvetica", fontSize: 7.5, cellPadding: 1.6, overflow: "linebreak", textColor: colors.text },
+    headStyles: { fillColor: colors.lightBlue, textColor: colors.petroleum, fontStyle: "bold" },
+    columnStyles: { 0: { cellWidth: 40, fontStyle: "bold" }, 1: { cellWidth: 146 } },
+  });
+  const clientTable = doc as typeof doc & { lastAutoTable?: { finalY: number } };
+  drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX, (clientTable.lastAutoTable?.finalY ?? 70) + 4);
 
   const reportTable = doc as typeof doc & { lastAutoTable?: { finalY: number } };
   const note = observacaoRelatorio.trim();

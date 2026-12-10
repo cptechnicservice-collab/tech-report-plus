@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { numeroRelatorio, reconstruirRelatorio, saldoRelatorio, statusPagamento, type RelatorioSalvo } from "@/lib/relatorios";
+import { completarClienteSnapshot, numeroRelatorio, reconstruirRelatorio, saldoRelatorio, statusPagamento, type RelatorioSalvo } from "@/lib/relatorios";
+import { dadosClienteRelatorio } from "@/lib/pdf-report.tables";
 import { calcularValoresPeriodo, type ValorVigencia } from "@/lib/financeiro";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
@@ -28,6 +29,31 @@ const cliente: Cliente = { id: "cliente", nome: "CLIENTE", cidade: null, cnpj: n
 const tarifa: ValorVigencia = { id: "tarifa", vigencia: "2026-01-01", valor_hora_trabalhada: 100,
   valor_hora_viagem: 50, valor_km: 2, valor_diaria_inteira: 120, valor_meia_diaria: 60,
   created_at: "2026-01-01", updated_at: "2026-01-01", user_id: "user", tabela_usada: "padrao" };
+
+describe("Dados fiscais do cliente no relatório", () => {
+  test("completa CNPJ e endereço ausentes no orçamento com o cadastro do mesmo cliente", () => {
+    const atual = { ...cliente, cnpj: "12.345.678/0001-90", razao_social: "SIMONETTO LTDA", logradouro: "Rua Um", numero: "92", bairro: "Centro", cidade: "Mondaí", uf: "SC", cep: "89893-000", contato: "Maria", telefone: "49999999999", email: "fiscal@example.com" };
+    const result = completarClienteSnapshot(cliente, atual);
+    expect(result.cnpj).toBe("12.345.678/0001-90");
+    expect(result.logradouro).toBe("Rua Um");
+    expect(result.nome).toBe(cliente.nome);
+    expect(cliente.cnpj).toBeNull();
+    const dados = Object.fromEntries(dadosClienteRelatorio(result));
+    expect(dados["CNPJ"]).toBe(atual.cnpj);
+    expect(dados["Razão social"]).toBe("SIMONETTO LTDA");
+    expect(dados["Endereço"]).toBe("Rua Um, 92, Centro, Mondaí / SC, CEP: 89893-000");
+    expect(dados["Contato"]).toBe("Maria");
+    expect(dados["Telefone"]).toBe("49999999999");
+    expect(dados["E-mail"]).toBe("fiscal@example.com");
+  });
+  test("preserva dados já salvos e não mistura clientes ou usuários", () => {
+    const snapshot = { ...cliente, cnpj: "12.345.678/0001-90" };
+    expect(completarClienteSnapshot(snapshot, { ...cliente, cnpj: "98.765.432/0001-10" }).cnpj).toBe(snapshot.cnpj);
+    expect(completarClienteSnapshot(cliente, { ...snapshot, id: "outro" })).toEqual(cliente);
+    expect(completarClienteSnapshot(cliente, { ...snapshot, user_id: "outro" })).toEqual(cliente);
+    expect(completarClienteSnapshot(snapshot)).toEqual(snapshot);
+  });
+});
 function dia(id = "dia-1", data = "2026-12-01"): ApontamentoComCliente {
   return { id, data, cliente_id: cliente.id, clientes: cliente, maquina_servico: null,
     viagem_ida_saida: null, viagem_ida_chegada: null, trabalho_inicio: "08:00", trabalho_fim: "09:00",

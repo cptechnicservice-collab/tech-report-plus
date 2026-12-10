@@ -1,5 +1,10 @@
 # Roadmap
 
+## Dados do cliente no relatório para nota fiscal
+- [x] Completar dados ausentes pelo cadastro ao enviar orçamento e abrir relatório salvo, com alternativa offline e preservação dos dados já congelados.
+- [x] Incluir razão social, CNPJ, endereço completo e contatos cadastrados no PDF sem alterar cálculos ou pagamentos.
+- [x] 221 testes passaram, incluindo emissão de PDF com CNPJ/endereço recuperados e dados simulados; compilação automática OK, sem publicar.
+
 ## Valores especiais por cliente e margens da etiqueta
 - [x] Aplicar uma migração aditiva, selecionar tabela por cliente e preservar snapshots dos relatórios salvos.
 - [x] Ajustar os três tamanhos de etiqueta e testar margem mínima de 8 mm, mantendo uma etiqueta por folha.

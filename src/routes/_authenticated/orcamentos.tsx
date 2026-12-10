@@ -15,7 +15,7 @@ import { deleteOrcamentoOffline, saveOrcamentoOffline, saveRelatorioOffline } fr
 import { corrigirFinanceiroDoOrcamento, financeiroDoOrcamento, fetchOrcamentos, fetchOrcamento, proximoNumeroOrcamento, type OrcamentoStatus } from "@/lib/orcamentos";
 import { generateQuotePdf } from "@/lib/pdf-report";
 import { fetchPecas, fetchPeca } from "@/lib/pecas";
-import { fetchRelatorioSalvo, fetchRelatoriosSalvos, numeroRelatorio } from "@/lib/relatorios";
+import { buscarClienteDoRelatorio, fetchRelatorioSalvo, fetchRelatoriosSalvos, numeroRelatorio } from "@/lib/relatorios";
 
 export const Route = createFileRoute("/_authenticated/orcamentos")({
   head: () => ({ meta: [
@@ -84,6 +84,7 @@ function OrcamentosPage() {
       }
       const source = await withCatalogPhotos(item);
       const financeiro = financeiroDoOrcamento(source.itens);
+      const cliente = await buscarClienteDoRelatorio(source.cliente_snapshot);
       const reportId = crypto.randomUUID();
       const products = source.itens.filter((entry) => entry.tipo === "produto").map((entry) => ({
         id: entry.peca_id ?? entry.id,
@@ -98,13 +99,13 @@ function OrcamentosPage() {
         id: reportId,
         numero_relatorio: numeroRelatorio(reportId),
         cliente_id: item.cliente_id,
-        cliente_nome: item.cliente_snapshot.nome,
+        cliente_nome: cliente.nome,
         inicio: item.data,
         fim: item.data,
         total_servicos: financeiro.totalGeral,
         total_pecas: source.total_produtos,
         total_geral: source.total,
-        cliente_snapshot: structuredClone(item.cliente_snapshot),
+        cliente_snapshot: structuredClone(cliente),
         apontamentos_snapshot: [],
         valores_snapshot: [],
         pecas_snapshot: products,

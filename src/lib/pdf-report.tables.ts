@@ -1,12 +1,27 @@
 import type jsPDF from "jspdf";
 import type autoTableType from "jspdf-autotable";
-import { calcularTotais, formatMinutes, type ApontamentoComCliente, type Totais } from "./apontamentos";
+import { calcularTotais, formatMinutes, type ApontamentoComCliente, type Cliente, type Totais } from "./apontamentos";
 import { range } from "./pdf-report.utils";
 import { reportColors } from "./pdf-report.layout";
-export function drawEntriesTable(doc: jsPDF, autoTable: typeof autoTableType, sortedEntries: ApontamentoComCliente[], totals: Totais, marginX: number) {
+export function dadosClienteRelatorio(cliente: Cliente): string[][] {
+  const endereco = [cliente.logradouro, cliente.numero, cliente.complemento, cliente.bairro,
+    [cliente.cidade, cliente.uf].filter(Boolean).join(" / "), cliente.cep ? `CEP: ${cliente.cep}` : null].filter(Boolean).join(", ");
+  return [
+    ["Cliente", cliente.nome],
+    ["Razão social", cliente.razao_social ?? ""],
+    ["CNPJ", cliente.cnpj || "Não informado no cadastro"],
+    ["Endereço", endereco],
+    ["Contato", cliente.contato ?? ""],
+    ["Telefone", cliente.telefone ?? ""],
+    ["E-mail", cliente.email ?? ""],
+    ["Observações do cliente", cliente.observacoes ?? ""],
+  ].filter((linha) => Boolean(linha[1]?.trim()));
+}
+
+export function drawEntriesTable(doc: jsPDF, autoTable: typeof autoTableType, sortedEntries: ApontamentoComCliente[], totals: Totais, marginX: number, startY = 70) {
 const colors = reportColors;
   autoTable(doc, {
-    startY: 70,
+    startY,
     margin: { left: marginX, right: marginX, bottom: 24 },
     theme: "plain",
     styles: { font: "helvetica", fontSize: 7.5, cellPadding: 1.6, overflow: "linebreak", valign: "middle", textColor: colors.text, lineColor: colors.hairline, lineWidth: { bottom: 0.08 } },

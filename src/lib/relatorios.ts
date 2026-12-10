@@ -90,6 +90,27 @@ export function statusPagamento(total: number, recebido: number): PagamentoStatu
   return recebido >= total ? "pago" : "parcial";
 }
 
+/** Fill missing fiscal/contact data without changing the saved customer's identity. */
+export function completarClienteSnapshot(snapshot: Cliente, atual?: Cliente | null): Cliente {
+  if (!atual || atual.id !== snapshot.id || (snapshot.user_id && atual.user_id !== snapshot.user_id)) return structuredClone(snapshot);
+  const result = structuredClone(snapshot);
+  for (const campo of ["cnpj", "razao_social", "cidade", "cep", "logradouro", "numero", "complemento", "bairro", "uf", "contato", "telefone", "email", "observacoes"] as const) {
+    if (!result[campo]?.trim() && atual[campo]?.trim()) result[campo] = atual[campo];
+  }
+  return result;
+}
+
+export async function buscarClienteDoRelatorio(snapshot: Cliente): Promise<Cliente> {
+  try {
+    const { data, error } = await supabase.from("clientes").select("*").eq("id", snapshot.id).single();
+    if (error) throw error;
+    return completarClienteSnapshot(snapshot, data as Cliente);
+  } catch {
+    const cached = await readCached<Cliente[]>(offlineCacheKeys.clientes);
+    return completarClienteSnapshot(snapshot, cached?.find((cliente) => cliente.id === snapshot.id));
+  }
+}
+
 /** Rebuild only the editable snapshots; identity, expenses and receipts stay intact. */
 export function reconstruirRelatorio(
   relatorio: RelatorioSalvo,
@@ -204,15 +225,18 @@ export async function fetchRelatoriosSalvos(): Promise<RelatorioResumo[]> {
 export async function fetchRelatorioSalvo(id: string): Promise<RelatorioSalvo> {
   const cached = (await readCached<RelatorioSalvo[]>(offlineCacheKeys.relatorios))?.find((item) => item.id === id);
   const complete = cached && Array.isArray(cached.apontamentos_snapshot) && cached.cliente_snapshot && cached.financeiro_snapshot;
-  if (complete && await isRecordPending("relatorios_salvos", id)) return normalizeRelatorio(cached);
+  const completar = async (item: RelatorioSalvo) => {
+    const record = normalizeRelatorio({ ...item, cliente_snapshot: await buscarClienteDoRelatorio(item.cliente_snapshot) });
+    await cacheCompleteRecord(offlineCacheKeys.relatorios, record);
+    return record;
+  };
+  if (complete && await isRecordPending("relatorios_salvos", id)) return completar(cached);
   try {
     const { data, error } = await supabase.from("relatorios_salvos").select("*").eq("id", id).single();
     if (error) throw error;
-    const record = normalizeRelatorio(data as unknown as RelatorioSalvo);
-    await cacheCompleteRecord(offlineCacheKeys.relatorios, record);
-    return record;
+    return await completar(data as unknown as RelatorioSalvo);
   } catch (error) {
-    if (complete) return normalizeRelatorio(cached);
+    if (complete) return completar(cached);
     throw error;
   }
 }
