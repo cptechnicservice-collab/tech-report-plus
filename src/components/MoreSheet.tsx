@@ -31,6 +31,7 @@ import { openSyncPanel } from "@/lib/offline-events";
 import { useSignOut } from "@/hooks/use-sign-out";
 
 const options = [
+  { to: "/otimizar-arquivos", label: "Otimizar fotos e comprovantes", icon: Database },
   { to: "/agenda", label: "Agenda", icon: CalendarDays },
   { to: "/clientes", label: "Clientes", icon: Users },
   { to: "/pecas", label: "Peças", icon: Package },

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Fotos e comprovantes — etapa 2
+- [x] Criar backup permanente protegido e substituição atômica de um campo por vez.
+- [x] Implementar execução manual em lotes de 20 registros, conferência de bytes/hash, deduplicação, fila pendente, retomada e caches.
+- [x] Adicionar opção em Mais, contagem/tamanho, progresso, interrupção e resultados; 249 testes passaram e compilação automática OK, sem executar dados reais, navegador ou publicação.
+
 ## Fotos e comprovantes — etapa 1
 - [x] Bucket privado e políticas por conta aprovada, sem migrar ou apagar arquivos antigos.
 - [x] Novas gravações no Storage, cache por conta e compatibilidade com referências antigas em telas e PDFs.

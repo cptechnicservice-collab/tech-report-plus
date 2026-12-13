@@ -24,6 +24,7 @@ import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authentica
 import { Route as AuthenticatedOrcamentoHorasRouteImport } from './routes/_authenticated/orcamento-horas'
 import { Route as AuthenticatedOrcamentosRouteImport } from './routes/_authenticated/orcamentos'
 import { Route as AuthenticatedOrcamentosNaoConfirmadosRouteImport } from './routes/_authenticated/orcamentos-nao-confirmados'
+import { Route as AuthenticatedOtimizarArquivosRouteImport } from './routes/_authenticated/otimizar-arquivos'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPecasRouteImport } from './routes/_authenticated/pecas'
 import { Route as AuthenticatedPrevisaoRecebimentosRouteImport } from './routes/_authenticated/previsao-recebimentos'
@@ -113,6 +114,12 @@ const AuthenticatedOrcamentosNaoConfirmadosRoute =
     path: '/orcamentos-nao-confirmados',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedOtimizarArquivosRoute =
+  AuthenticatedOtimizarArquivosRouteImport.update({
+    id: '/otimizar-arquivos',
+    path: '/otimizar-arquivos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPainelRoute = AuthenticatedPainelRouteImport.update({
   id: '/painel',
   path: '/painel',
@@ -189,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/orcamento-horas': typeof AuthenticatedOrcamentoHorasRoute
   '/orcamentos': typeof AuthenticatedOrcamentosRoute
   '/orcamentos-nao-confirmados': typeof AuthenticatedOrcamentosNaoConfirmadosRoute
+  '/otimizar-arquivos': typeof AuthenticatedOtimizarArquivosRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pecas': typeof AuthenticatedPecasRoute
   '/previsao-recebimentos': typeof AuthenticatedPrevisaoRecebimentosRoute
@@ -216,6 +224,7 @@ export interface FileRoutesByTo {
   '/orcamento-horas': typeof AuthenticatedOrcamentoHorasRoute
   '/orcamentos': typeof AuthenticatedOrcamentosRoute
   '/orcamentos-nao-confirmados': typeof AuthenticatedOrcamentosNaoConfirmadosRoute
+  '/otimizar-arquivos': typeof AuthenticatedOtimizarArquivosRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pecas': typeof AuthenticatedPecasRoute
   '/previsao-recebimentos': typeof AuthenticatedPrevisaoRecebimentosRoute
@@ -245,6 +254,7 @@ export interface FileRoutesById {
   '/_authenticated/orcamento-horas': typeof AuthenticatedOrcamentoHorasRoute
   '/_authenticated/orcamentos': typeof AuthenticatedOrcamentosRoute
   '/_authenticated/orcamentos-nao-confirmados': typeof AuthenticatedOrcamentosNaoConfirmadosRoute
+  '/_authenticated/otimizar-arquivos': typeof AuthenticatedOtimizarArquivosRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/pecas': typeof AuthenticatedPecasRoute
   '/_authenticated/previsao-recebimentos': typeof AuthenticatedPrevisaoRecebimentosRoute
@@ -274,6 +284,7 @@ export interface FileRouteTypes {
     | '/orcamento-horas'
     | '/orcamentos'
     | '/orcamentos-nao-confirmados'
+    | '/otimizar-arquivos'
     | '/painel'
     | '/pecas'
     | '/previsao-recebimentos'
@@ -301,6 +312,7 @@ export interface FileRouteTypes {
     | '/orcamento-horas'
     | '/orcamentos'
     | '/orcamentos-nao-confirmados'
+    | '/otimizar-arquivos'
     | '/painel'
     | '/pecas'
     | '/previsao-recebimentos'
@@ -329,6 +341,7 @@ export interface FileRouteTypes {
     | '/_authenticated/orcamento-horas'
     | '/_authenticated/orcamentos'
     | '/_authenticated/orcamentos-nao-confirmados'
+    | '/_authenticated/otimizar-arquivos'
     | '/_authenticated/painel'
     | '/_authenticated/pecas'
     | '/_authenticated/previsao-recebimentos'
@@ -457,6 +470,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrcamentosNaoConfirmadosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/otimizar-arquivos': {
+      id: '/_authenticated/otimizar-arquivos'
+      path: '/otimizar-arquivos'
+      fullPath: '/otimizar-arquivos'
+      preLoaderRoute: typeof AuthenticatedOtimizarArquivosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/painel': {
       id: '/_authenticated/painel'
       path: '/painel'
@@ -548,6 +568,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedOrcamentoHorasRoute: typeof AuthenticatedOrcamentoHorasRoute
   AuthenticatedOrcamentosRoute: typeof AuthenticatedOrcamentosRoute
   AuthenticatedOrcamentosNaoConfirmadosRoute: typeof AuthenticatedOrcamentosNaoConfirmadosRoute
+  AuthenticatedOtimizarArquivosRoute: typeof AuthenticatedOtimizarArquivosRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPecasRoute: typeof AuthenticatedPecasRoute
   AuthenticatedPrevisaoRecebimentosRoute: typeof AuthenticatedPrevisaoRecebimentosRoute
@@ -573,6 +594,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedOrcamentosRoute: AuthenticatedOrcamentosRoute,
   AuthenticatedOrcamentosNaoConfirmadosRoute:
     AuthenticatedOrcamentosNaoConfirmadosRoute,
+  AuthenticatedOtimizarArquivosRoute: AuthenticatedOtimizarArquivosRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPecasRoute: AuthenticatedPecasRoute,
   AuthenticatedPrevisaoRecebimentosRoute:

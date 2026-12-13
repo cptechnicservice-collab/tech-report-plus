@@ -1,0 +1,1 @@
+ALTER FUNCTION public.substituir_arquivo_legado(text,uuid,text,text[],text,text,text) STRICT;
