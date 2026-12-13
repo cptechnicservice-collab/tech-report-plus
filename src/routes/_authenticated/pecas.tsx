@@ -1,3 +1,4 @@
+import { ArquivoImagem } from "@/components/ArquivoImagem";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { FloatingInput, FloatingTextarea } from "@/components/FloatingField";
 import { normalizeSearchText } from "@/lib/apontamentos";
-import { resizeImage } from "@/lib/image-resize";
+import { salvarArquivo } from "@/lib/arquivos";
 import { deletePecaOffline, savePecaOffline } from "@/lib/offline";
 import { fetchPecas, fetchPeca, type Peca } from "@/lib/pecas";
 import { PecaPhoto } from "@/components/PecaPhoto";
@@ -88,7 +89,7 @@ function Pecas() {
   const openNew = () => { setDraft(emptyDraft); setEditing("new"); };
   const selectPhoto = async (file?: File) => {
     if (!file) return;
-    try { const photo = await resizeImage(file); setDraft((current) => ({ ...current, foto_data_url: photo })); }
+    try { const photo = await salvarArquivo(file, "pecas"); setDraft((current) => ({ ...current, foto_data_url: photo })); }
     catch { toast.error("Não foi possível usar essa foto"); }
   };
 
@@ -125,7 +126,7 @@ function Pecas() {
           <DialogHeader><DialogTitle>{editing === "new" ? "Cadastrar peça" : "Editar peça"}</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              {draft.foto_data_url ? <img src={draft.foto_data_url} alt="Foto da peça" className="h-20 w-20 rounded-xl border object-cover" /> : <span className="grid h-20 w-20 shrink-0 place-items-center rounded-xl border bg-muted text-muted-foreground"><Package className="h-8 w-8" /></span>}
+              {draft.foto_data_url ? <ArquivoImagem refValue={draft.foto_data_url} alt="Foto da peça" className="h-20 w-20 rounded-xl border object-cover" /> : <span className="grid h-20 w-20 shrink-0 place-items-center rounded-xl border bg-muted text-muted-foreground"><Package className="h-8 w-8" /></span>}
               <div className="flex flex-1 flex-col gap-1">
                 <Button asChild variant="outline" className="h-11 rounded-xl"><label><ImagePlus className="mr-2 h-4 w-4" />{draft.foto_data_url ? "Trocar foto" : "Adicionar foto"}<input type="file" accept="image/*" className="sr-only" onChange={(event) => void selectPhoto(event.target.files?.[0])} /></label></Button>
                 {draft.foto_data_url ? <Button type="button" variant="ghost" className="h-9 rounded-xl text-destructive" onClick={() => setDraft((current) => ({ ...current, foto_data_url: null }))}><Trash2 className="mr-2 h-4 w-4" />Remover foto</Button> : null}

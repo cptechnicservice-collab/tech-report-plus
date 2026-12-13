@@ -1,3 +1,4 @@
+import { obterArquivoDataUrl } from "./arquivos";
 import {
   calcularTotais,
   formatDateBR,
@@ -36,6 +37,8 @@ export async function generateClientReport(
   ]);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const empresa = await ensureEmpresa();
+  pecas = await Promise.all(pecas.map(async (peca) => ({ ...peca, foto_data_url: await obterArquivoDataUrl(peca.foto_data_url) })));
+  despesasRelatorio = await Promise.all(despesasRelatorio.map(async (despesa) => ({ ...despesa, anexos: await Promise.all((despesa.anexos ?? []).map(async (anexo) => typeof anexo === "string" ? await obterArquivoDataUrl(anexo) ?? "" : { ...anexo, conteudo: await obterArquivoDataUrl(anexo.conteudo) ?? "" })) })));
   const colors = reportColors;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -435,7 +438,7 @@ export async function generateClientReport(
   const preparedPdfs = await Promise.all(pdfAttachments.map(async ({ anexo }) => {
     if (typeof anexo === "string") return null;
     const { PDFDocument } = await import("pdf-lib");
-    return await PDFDocument.load(dataUrlBytes(anexo.conteudo));
+    try { return anexo.conteudo ? await PDFDocument.load(dataUrlBytes(anexo.conteudo)) : null; } catch { return null; }
   }));
   const generatedPages = doc.getNumberOfPages();
   const totalPages = generatedPages + preparedPdfs.reduce((total, pdf) => total + (pdf?.getPageCount() ?? 0), 0);

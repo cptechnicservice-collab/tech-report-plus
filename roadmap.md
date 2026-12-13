@@ -1,5 +1,11 @@
 # Roadmap
 
+## Fotos e comprovantes — etapa 1
+- [x] Bucket privado e políticas por conta aprovada, sem migrar ou apagar arquivos antigos.
+- [x] Novas gravações no Storage, cache por conta e compatibilidade com referências antigas em telas e PDFs.
+- [x] Compilação automática OK e 231 testes passaram, incluindo Storage mockado, cache offline isolado e PDF com arquivos indisponíveis; sem navegador nem publicação.
+
+
 ## Dados do cliente no relatório para nota fiscal
 - [x] Completar dados ausentes pelo cadastro ao enviar orçamento e abrir relatório salvo, com alternativa offline e preservação dos dados já congelados.
 - [x] Incluir razão social, CNPJ, endereço completo e contatos cadastrados no PDF sem alterar cálculos ou pagamentos.

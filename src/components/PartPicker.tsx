@@ -1,3 +1,4 @@
+import { ArquivoImagem } from "@/components/ArquivoImagem";
 import { PackagePlus, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,7 @@ export function PartPicker({ catalog, selectedId, onSelectedIdChange, items, onI
           {items.map((part) => (
             <li key={part.id} className="grid grid-cols-[minmax(0,1fr)_5rem_2.5rem] items-center gap-2 py-3">
               <div className="flex min-w-0 items-center gap-2">
-                {part.foto_data_url ? <img src={part.foto_data_url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" /> : null}
+                {part.foto_data_url ? <ArquivoImagem refValue={part.foto_data_url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" /> : null}
                 <div className="min-w-0"><p className="truncate text-sm font-medium">{part.descricao}</p><p className="truncate text-xs text-muted-foreground">{formatCurrency(part.preco)} por {part.unidade}</p></div>
               </div>
               <Input type="text" inputMode="decimal" value={part.quantidade} onFocus={(event) => event.currentTarget.select()} onChange={(event) => {

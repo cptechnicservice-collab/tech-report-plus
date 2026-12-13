@@ -1,3 +1,4 @@
+import { obterArquivoDataUrl } from "./arquivos";
 import {
   calcularTotais,
   formatDateBR,
@@ -53,6 +54,7 @@ export async function generatePaymentReceipt(input: {
 }
 
 export async function generateQuotePdf(orcamento: Orcamento) {
+  orcamento = { ...orcamento, itens: await Promise.all(orcamento.itens.map(async (item) => ({ ...item, foto_data_url: await obterArquivoDataUrl(item.foto_data_url) }))) };
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const empresa = await ensureEmpresa();
@@ -92,7 +94,7 @@ export async function generateHourQuotePdf(input: {
   const empresa = await ensureEmpresa();
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
-  const logo = empresa.logo_data_url ?? await imageUrlToDataUrl(reportLogoAsset.url);
+  const logo = await obterArquivoDataUrl(empresa.logo_data_url) ?? await imageUrlToDataUrl(reportLogoAsset.url);
 
   doc.setFillColor(11, 18, 24);
   doc.rect(0, 0, width, 42, "F");

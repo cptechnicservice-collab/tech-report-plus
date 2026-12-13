@@ -1,3 +1,4 @@
+import { obterArquivoDataUrl } from "./arquivos";
 import type jsPDF from "jspdf";
 import type { DadosEmpresa } from "./empresa";
 import type { Cliente } from "./apontamentos";
@@ -5,7 +6,7 @@ import { fallbackLogo } from "./pdf-report.utils";
 type PdfDoc = jsPDF;
 export async function drawDocumentHeader(doc: PdfDoc, input: { empresa: DadosEmpresa; cliente: Cliente; date: string; title: string }) {
   const width = doc.internal.pageSize.getWidth();
-  const logo = input.empresa.logo_data_url ?? await fallbackLogo();
+  const logo = await obterArquivoDataUrl(input.empresa.logo_data_url) ?? await fallbackLogo();
   try { doc.addImage(logo, logo.startsWith("data:image/png") ? "PNG" : "JPEG", 14, 10, 20, 20, undefined, "FAST"); } catch { /* PDF remains usable without an unreadable image. */ }
   doc.setTextColor(34, 45, 62); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text(input.empresa.nome_fantasia, 39, 15);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text(`CNPJ: ${input.empresa.cnpj}`, 39, 21);

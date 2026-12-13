@@ -1,3 +1,4 @@
+import { ArquivoImagem } from "@/components/ArquivoImagem";
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { empresaPadrao, fetchEmpresa } from "@/lib/empresa";
-import { resizeImage } from "@/lib/image-resize";
+import { salvarArquivo } from "@/lib/arquivos";
 import { saveEmpresaOffline } from "@/lib/offline";
 import { buscarCep, maskCep, mergeViaCep, normalizeUf } from "@/lib/etiqueta";
 
@@ -40,7 +41,7 @@ function DadosEmpresaPage() {
   });
   const selectLogo = async (file?: File) => {
     if (!file) return;
-    try { const logo = await resizeImage(file); setDraft((current) => ({ ...current, logo_data_url: logo })); }
+    try { const logo = await salvarArquivo(file, "logos"); setDraft((current) => ({ ...current, logo_data_url: logo })); }
     catch { toast.error("Não foi possível usar essa imagem"); }
   };
   const onCep = (value: string) => {
@@ -52,7 +53,7 @@ function DadosEmpresaPage() {
     <PageShell title="Dados da empresa" subtitle="Identificação nos documentos" backTo="/mais">
       <Section title="Logo">
         <div className="flex items-center gap-4">
-          <img src={draft.logo_data_url ?? "/app-icon.png"} alt="Logo da empresa" className="h-20 w-20 rounded-xl border object-contain" />
+          <ArquivoImagem refValue={draft.logo_data_url ?? "/app-icon.png"} alt="Logo da empresa" className="h-20 w-20 rounded-xl border object-contain" />
           <div className="flex flex-1 flex-col gap-2">
             <Button asChild variant="outline" className="h-11 rounded-xl"><label><ImagePlus className="mr-2 h-4 w-4" />Escolher logo<input type="file" accept="image/*" className="sr-only" onChange={(event) => void selectLogo(event.target.files?.[0])} /></label></Button>
             {draft.logo_data_url ? <Button type="button" variant="ghost" className="h-10 rounded-xl text-destructive" onClick={() => setDraft({ ...draft, logo_data_url: null })}><Trash2 className="mr-2 h-4 w-4" />Usar ícone do app</Button> : null}

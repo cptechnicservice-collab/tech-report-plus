@@ -1,3 +1,4 @@
+import { ArquivoImagem } from "@/components/ArquivoImagem";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Package } from "lucide-react";
@@ -17,6 +18,6 @@ export function PecaPhoto({ id }: { id: string }) {
   }, []);
   const { data } = useQuery({ queryKey: ["peca-completa", id], queryFn: () => fetchPeca(id), enabled: visible, meta: { heavy: true }, networkMode: "always" });
   return <span ref={ref} className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
-    {data?.foto_data_url ? <img src={data.foto_data_url} loading="lazy" alt="" className="h-12 w-12 rounded-xl object-cover" /> : <Package className="h-6 w-6" />}
+    {data?.foto_data_url ? <ArquivoImagem refValue={data.foto_data_url} alt="" className="h-12 w-12 rounded-xl object-cover" /> : <Package className="h-6 w-6" />}
   </span>;
 }

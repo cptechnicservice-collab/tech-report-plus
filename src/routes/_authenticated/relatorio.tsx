@@ -1,3 +1,4 @@
+import { ArquivoImagem } from "@/components/ArquivoImagem";
 import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -473,7 +474,7 @@ function Relatorio() {
           <ul className="divide-y divide-border">
             {pecasSelecionadas.map((peca) => (
               <li key={peca.id} className="grid grid-cols-[minmax(0,1fr)_5rem_2.5rem] items-center gap-2 py-3 first:pt-0 last:pb-0">
-                <div className="flex min-w-0 items-center gap-2">{peca.foto_data_url ? <img src={peca.foto_data_url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" /> : null}<div className="min-w-0"><p className="truncate text-sm font-medium">{peca.descricao}</p><p className="text-xs text-muted-foreground">{formatCurrency(peca.preco)} por {peca.unidade} · {formatCurrency(peca.preco * (peca.quantidade === "" ? 0 : peca.quantidade))}</p></div></div>
+                <div className="flex min-w-0 items-center gap-2">{peca.foto_data_url ? <ArquivoImagem refValue={peca.foto_data_url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" /> : null}<div className="min-w-0"><p className="truncate text-sm font-medium">{peca.descricao}</p><p className="text-xs text-muted-foreground">{formatCurrency(peca.preco)} por {peca.unidade} · {formatCurrency(peca.preco * (peca.quantidade === "" ? 0 : peca.quantidade))}</p></div></div>
                 <Input
                   type="text"
                   inputMode="decimal"

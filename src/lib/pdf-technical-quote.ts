@@ -1,3 +1,4 @@
+import { obterArquivoDataUrl } from "./arquivos";
 import type { jsPDF } from "jspdf";
 import type { Cliente } from "@/lib/apontamentos";
 import { formatDateBR, todayISO } from "@/lib/apontamentos";
@@ -30,16 +31,19 @@ export async function createTechnicalQuotePdf(input: {
 } = {}): Promise<jsPDF> {
   const [{ default: JsPDF }, { default: autoTable }, logo] = await Promise.all([
     import("jspdf"), import("jspdf-autotable"),
-    input.logo ? Promise.resolve(input.logo) : imageUrlToDataUrl(logoAsset.url),
+    input.logo ? obterArquivoDataUrl(input.logo) : imageUrlToDataUrl(logoAsset.url),
   ]);
   const date = input.date ?? todayISO();
   const doc = new JsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
   const blue = [0, 174, 239] as const;
   doc.setFont("helvetica", "normal");
   doc.setFillColor(0, 0, 0); doc.rect(0, 0, 210, 40, "F");
+  try {
+  if (!logo) throw new Error("Imagem indisponível");
   const image = doc.getImageProperties(logo);
   const scale = Math.min(48 / image.width, 29 / image.height);
   doc.addImage(logo, image.fileType, 14, 5.5, image.width * scale, image.height * scale);
+  } catch { /* Missing images must not prevent PDF generation. */ }
   doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(16);
   doc.text("CP-Technic HOMAG", 196, 13, { align: "right" });
   doc.setFont("helvetica", "normal"); doc.setFontSize(8);

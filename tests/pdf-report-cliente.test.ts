@@ -4,12 +4,14 @@ import { completarClienteSnapshot } from "@/lib/relatorios";
 import { calcularValoresPeriodo } from "@/lib/financeiro";
 import type { Cliente } from "@/lib/apontamentos";
 
-const { compartilhar } = vi.hoisted(() => ({ compartilhar: vi.fn() }));
+const { compartilhar, compartilharBlob } = vi.hoisted(() => ({ compartilhar: vi.fn(), compartilharBlob: vi.fn() }));
+vi.mock("@/lib/arquivos", () => ({ obterArquivoDataUrl: vi.fn(async (ref: string | null) => ref?.startsWith("data:") ? ref : null) }));
 vi.mock("@/lib/empresa", () => ({ ensureEmpresa: vi.fn(async () => ({})) }));
 vi.mock("@/lib/pdf-report.utils", async (original) => ({
   ...await original<typeof import("@/lib/pdf-report.utils")>(),
   imageUrlToDataUrl: vi.fn(async () => ""),
   shareOrDownloadPdf: compartilhar,
+  shareOrDownloadBlob: compartilharBlob,
 }));
 
 test("PDF do relatório mantém razão social e CNPJ recuperados sem dados adicionais", async () => {
@@ -33,4 +35,16 @@ test("PDF do relatório mantém razão social e CNPJ recuperados sem dados adici
   expect(pdf).not.toContain("(49999999999) Tj");
   expect(pdf).toContain("RT-2026-TESTE");
   expect(financeiro.totalGeral).toBe(200);
+});
+
+test("PDF continua disponível sem foto e sem comprovante Storage no cache", async () => {
+  compartilhar.mockClear();
+  compartilharBlob.mockClear();
+  const cliente = { id: "cliente", nome: "CLIENTE", cnpj: null } as Cliente;
+  await generateClientReport(cliente, [], [], [{ id: "peca", descricao: "Peça", codigo: null,
+    unidade: "un", preco: 20, quantidade: 1, foto_data_url: "storage:arquivos/user/pecas/ausente.jpg" }],
+    "2026-12-01", "2026-12-01", undefined, "", [{ id: "despesa", descricao: "Estacionamento", valor: 10,
+      anexos: [{ tipo: "pdf", nome: "comprovante.pdf", conteudo: "storage:arquivos/user/comprovantes/ausente.pdf" }] }]);
+  expect(compartilharBlob).toHaveBeenCalledOnce();
+  expect((compartilharBlob.mock.calls[0]?.[0] as Blob).size).toBeGreaterThan(100);
 });
