@@ -239,6 +239,13 @@
       "when": 1797201003727,
       "tag": "0033_arquivos_storage_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797201365959,
+      "tag": "0034_arquivos_backup_legado",
+      "breakpoints": true
     }
   ]
 }

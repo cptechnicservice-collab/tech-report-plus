@@ -81,3 +81,33 @@ export async function obterArquivoUrl(ref?: string | null): Promise<string | nul
   const blob = await obterBlob(ref);
   return blob ? URL.createObjectURL(blob) : null;
 }
+
+export async function hashArquivo(blob: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function referenciaArquivoLegado(uid: string, hash: string, mime: string) {
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('Hash inválido.');
+  const ext = mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+  return `storage:${BUCKET}/${uid}/legado/${hash}.${ext}`;
+}
+
+/** Preserve original bytes; verify a real download, never the local cache. */
+export async function salvarArquivoLegado(blob: Blob, hash: string): Promise<string> {
+  if (offline()) throw new Error('Mantenha a conexão com a internet.');
+  const uid = await activeAppUserId();
+  if (!uid) throw new Error('Entre na sua conta.');
+  if (blob.size > 10 * 1024 * 1024) throw new Error('Arquivo acima de 10 MB.');
+  const ref = referenciaArquivoLegado(uid, hash, blob.type);
+  const path = ref.slice(`storage:${BUCKET}/`.length);
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, upsert: false });
+  // A deterministic name makes restarts reuse a previously uploaded file.
+  // Even a duplicate/failed upload may point to an existing verified file from a prior run.
+  const { data, error: downloadError } = await supabase.storage.from(BUCKET).download(path);
+  if (downloadError || !data) throw error ?? downloadError ?? new Error('A conferência do arquivo falhou.');
+  if (data.size !== blob.size || await hashArquivo(data) !== hash) throw new Error('A conferência do arquivo falhou.');
+  if (await activeAppUserId() !== uid || offline()) throw new Error('A conta ou conexão mudou.');
+  if (!await cacheArquivo(uid, path, data)) throw new Error('Não foi possível guardar o arquivo para uso offline.');
+  return ref;
+}

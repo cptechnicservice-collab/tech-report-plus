@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { salvarArquivo, obterArquivoDataUrl, obterArquivoUrl } from '@/lib/arquivos';
+import { salvarArquivo, obterArquivoDataUrl, obterArquivoUrl, salvarArquivoLegado, hashArquivo } from '@/lib/arquivos';
 
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), download: vi.fn(), uid: vi.fn(), resize: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { storage: { from: vi.fn(() => ({ upload: mocks.upload, download: mocks.download })) } } }));
@@ -73,4 +73,31 @@ test('another account cannot read a cached file', async () => {
 test('download failure returns null without breaking', async () => {
   mocks.download.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   expect(await obterArquivoDataUrl('storage:arquivos/user-a/pecas/a.jpg')).toBeNull();
+});
+
+
+test('legacy migration verifies a fresh download and preserves original bytes without resizing', async () => {
+  const blob = new Blob(['pdf'], { type: 'application/pdf' });
+  const hash = await hashArquivo(blob);
+  const ref = await salvarArquivoLegado(blob, hash);
+  expect(ref).toContain(`/legado/${hash}.pdf`);
+  expect(mocks.download).toHaveBeenCalledOnce();
+  expect(mocks.resize).not.toHaveBeenCalled();
+  expect((mocks.upload.mock.calls[0]?.[1] as Blob).size).toBe(blob.size);
+});
+test('legacy migration rejects a download with a different byte size', async () => {
+  const blob = new Blob(['pdf'], { type: 'application/pdf' });
+  mocks.download.mockResolvedValueOnce({ data: new Blob(['truncated']), error: null });
+  await expect(salvarArquivoLegado(blob, await hashArquivo(blob))).rejects.toThrow('conferência');
+});
+test('legacy migration rejects different bytes even when size matches', async () => {
+  const blob = new Blob(['pdf'], { type: 'application/pdf' });
+  mocks.download.mockResolvedValueOnce({ data: new Blob(['bad']), error: null });
+  await expect(salvarArquivoLegado(blob, await hashArquivo(blob))).rejects.toThrow('conferência');
+});
+test('legacy migration resumes an existing upload by downloading and checking it', async () => {
+  const blob = new Blob(['pdf'], { type: 'application/pdf' });
+  mocks.upload.mockResolvedValueOnce({ error: { statusCode: '409' } });
+  await expect(salvarArquivoLegado(blob, await hashArquivo(blob))).resolves.toContain('storage:arquivos/');
+  expect(mocks.download).toHaveBeenCalledOnce();
 });

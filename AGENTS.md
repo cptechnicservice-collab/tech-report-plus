@@ -47,4 +47,4 @@
 
 - Keep the app-wide visual language in semantic CSS tokens and shared presentation components, with self-hosted fonts, so visual updates preserve domain modules and offline behavior.
 
-- Resolve private file refs with arquivos.ts; keep legacy data URLs.
+- Use arquivos.ts; back up and verify legacy CAS to protect data.

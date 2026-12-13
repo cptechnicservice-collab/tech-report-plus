@@ -272,6 +272,40 @@ export type Database = {
         }
         Relationships: []
       }
+      arquivos_backup_legado: {
+        Row: {
+          caminho: string
+          created_at: string
+          data_url: string
+          id: string
+          registro_id: string
+          storage_ref: string | null
+          tabela: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          caminho: string
+          created_at?: string
+          data_url: string
+          id?: string
+          registro_id: string
+          storage_ref?: string | null
+          tabela: string
+          user_id?: string
+        }
+        Update: {
+          caminho?: string
+          created_at?: string
+          data_url?: string
+          id?: string
+          registro_id?: string
+          storage_ref?: string | null
+          tabela?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       clientes: {
         Row: {
           ativo: boolean
@@ -879,6 +913,18 @@ export type Database = {
       set_app_access: {
         Args: { new_status: string; target_user_id: string }
         Returns: undefined
+      }
+      substituir_arquivo_legado: {
+        Args: {
+          p_caminho: string
+          p_campo: string
+          p_id: string
+          p_original: string
+          p_path: string[]
+          p_ref: string
+          p_tabela: string
+        }
+        Returns: boolean
       }
     }
     Enums: {
