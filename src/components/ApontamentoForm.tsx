@@ -115,6 +115,17 @@ function FilledBadge() {
   return <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-medium text-primary"><Check className="h-3 w-3" /> Preenchido</span>;
 }
 
+/** Compare editable data, not synchronization metadata or customer joins. */
+export function apontamentoAlterado(snapshot: Apontamento, atual: Apontamento): boolean {
+  return JSON.stringify(initialState(snapshot)) !== JSON.stringify(initialState(atual));
+}
+
+export function destinoAposSalvarApontamento(retorno?: string) {
+  return retorno
+    ? { to: "/relatorio" as const, search: { relatorio: retorno, atualizar: 1 } }
+    : { to: "/historico" as const };
+}
+
 function IconCircle({ icon: Icon, tone = "muted" }: { icon: LucideIcon; tone?: "muted" | "primary" }) {
   return (
     <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${tone === "primary" ? "bg-tint text-primary" : "bg-icon-bg text-muted-foreground"}`}>
@@ -231,7 +242,7 @@ export function escolhaValoresCliente(salvo: boolean | undefined, temTabela: boo
   return salvo ?? escolhaManual ?? temTabela;
 }
 
-export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: { apontamento?: Apontamento; draft?: ApontamentoDraft; step?: 1 | 2; onStepChange?: (step: 1 | 2) => void }) {
+export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepChange }: { apontamento?: Apontamento; draft?: ApontamentoDraft; retorno?: string | undefined; step?: 1 | 2; onStepChange?: (step: 1 | 2) => void }) {
   const [parecidoOpen, setParecidoOpen] = useState(false);
   const [parecidoInitial, setParecidoInitial] = useState<string | undefined>(undefined);
   const [showErrors, setShowErrors] = useState(false);
@@ -398,7 +409,7 @@ export function ApontamentoForm({ apontamento, draft, step = 1, onStepChange }: 
         await saveAgendamentoOffline({ id: sourceAgenda.id, cliente_id: sourceAgenda.cliente_id, data: sourceAgenda.data, data_fim: sourceAgenda.data_fim, horario: sourceAgenda.horario, maquina_servico: sourceAgenda.maquina_servico, observacoes: sourceAgenda.observacoes, concluido: true });
         await queryClient.invalidateQueries({ queryKey: ["agendamentos"] });
       }
-      await navigate({ to: "/historico" });
+      await navigate(destinoAposSalvarApontamento(retorno));
     },
     onError: (error) => toast.error(`Não foi possível salvar${errorReason(error)}`),
   });

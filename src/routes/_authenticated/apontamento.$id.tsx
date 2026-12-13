@@ -7,6 +7,9 @@ import { PageShell } from "@/components/PageShell";
 import { fetchApontamento } from "@/lib/apontamentos";
 
 export const Route = createFileRoute("/_authenticated/apontamento/$id")({
+  validateSearch: (search: Record<string, unknown>): { retorno?: string } => ({
+    ...(typeof search["retorno"] === "string" && search["retorno"] ? { retorno: search["retorno"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Editar apontamento — CP TECHNIC Horas" },
@@ -28,6 +31,8 @@ export const Route = createFileRoute("/_authenticated/apontamento/$id")({
 
 function EditarApontamento() {
   const { id } = Route.useParams();
+  const { retorno } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const [step, setStep] = useState<1 | 2>(1);
   const { data, isLoading, isError } = useQuery({
     queryKey: ["apontamento", id],
@@ -40,14 +45,14 @@ function EditarApontamento() {
       centered
       subtitle={step === 1 ? "1 de 2 • Atendimento" : "2 de 2 • Complementos"}
       backTo="/historico"
-      onBack={step === 2 ? () => setStep(1) : undefined}
+      onBack={retorno ? () => { void navigate({ to: "/relatorio", search: { relatorio: retorno } }); } : step === 2 ? () => setStep(1) : undefined}
     >
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando...</p>
       ) : isError || !data ? (
         <p className="text-sm text-muted-foreground">Apontamento não encontrado.</p>
       ) : (
-        <ApontamentoForm key={data.id} apontamento={data} step={step} onStepChange={setStep} />
+        <ApontamentoForm key={data.id} apontamento={data} retorno={retorno} step={step} onStepChange={setStep} />
       )}
     </PageShell>
   );

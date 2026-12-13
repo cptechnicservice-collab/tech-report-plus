@@ -1,15 +1,16 @@
 import { ArquivoImagem } from "@/components/ArquivoImagem";
 import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, PackagePlus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { ChevronRight, FileText, PackagePlus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell, Section } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { fetchApontamentos, fetchClientes, fetchValores, formatMinutes, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
+import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatDateBR, formatMinutes, normalizeTime, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
+import { apontamentoAlterado } from "@/components/ApontamentoForm";
 import { calcularValoresPeriodo, formatCurrency, formatDecimalHours, type OpcoesTabela } from "@/lib/financeiro";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
@@ -21,8 +22,9 @@ import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 import { FloatingInput, FloatingSelect } from "@/components/FloatingField";
 
 export const Route = createFileRoute("/_authenticated/relatorio")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    relatorio: typeof search["relatorio"] === "string" ? search["relatorio"] : undefined,
+  validateSearch: (search: Record<string, unknown>): { relatorio?: string | undefined; atualizar?: number } => ({
+    ...(typeof search["relatorio"] === "string" ? { relatorio: search["relatorio"] } : {}),
+    ...(search["atualizar"] === 1 || search["atualizar"] === "1" ? { atualizar: 1 } : {}),
   }),
   head: () => ({ meta: [
     { title: "Relatório por cliente — CP TECHNIC Horas" },
@@ -125,6 +127,8 @@ function atendimentoHours(minutes: number) {
 
 function Relatorio() {
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const atualizacaoSolicitada = useRef(false);
   const [clienteId, setClienteId] = useState("");
   const [tabela, setTabela] = useState<NonNullable<OpcoesTabela["tabela"]>>("auto");
   const [inicio, setInicio] = useState(() => getShortcut("month")[0]);
@@ -143,7 +147,7 @@ function Relatorio() {
   const draftReportId = useRef(crypto.randomUUID());
   const queryClient = useQueryClient();
   const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: fetchClientes });
-  const { data: apontamentos = [] } = useQuery({ queryKey: ["apontamentos"], queryFn: fetchApontamentos });
+  const { data: apontamentos = [], isFetched: apontamentosCarregados } = useQuery({ queryKey: ["apontamentos"], queryFn: fetchApontamentos });
   const { data: valores = [] } = useQuery({ queryKey: ["valores"], queryFn: fetchValores });
   const { data: pecas = [] } = useQuery({ queryKey: ["pecas"], queryFn: fetchPecas });
   const { data: apontamentoPecas = [] } = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas });
@@ -217,20 +221,28 @@ function Relatorio() {
   const descontoSalvo = relatorioEmEdicao?.desconto ?? 0;
   const totalRelatorio = Math.max(0, financeiros.totalGeral + totalPecas + totalDespesasSalvas - descontoSalvo);
 
-  const prepararAtualizacao = async () => {
+  const pecasValidas = pecasSelecionadas.every((item) => typeof item.quantidade === "number" && item.quantidade > 0);
+  const prepararAtualizacao = useCallback(async (automatico = false) => {
     if (!relatorioEmEdicao || !inicio || !fim || invalidPeriod || !pecasValidas) return;
     setAtualizando(true);
     try {
       const [atuais, tarifas, partes] = await Promise.all([
         queryClient.fetchQuery({ queryKey: ["apontamentos"], queryFn: fetchApontamentos, staleTime: 0, networkMode: "always" }),
-        usarValoresAtuais ? queryClient.fetchQuery({ queryKey: ["valores"], queryFn: fetchValores, staleTime: 0, networkMode: "always" }) : Promise.resolve(valores),
-        incluirPecas ? queryClient.fetchQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas, staleTime: 0, networkMode: "always" }) : Promise.resolve([]),
+        !automatico && usarValoresAtuais ? queryClient.fetchQuery({ queryKey: ["valores"], queryFn: fetchValores, staleTime: 0, networkMode: "always" }) : Promise.resolve(valores),
+        !automatico && incluirPecas ? queryClient.fetchQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas, staleTime: 0, networkMode: "always" }) : Promise.resolve([]),
       ]);
       const antes = { ...relatorioEmEdicao, pecas_snapshot: pecasCombinadas, total_pecas: totalPecas, total_geral: totalRelatorio };
       const depois = reconstruirRelatorio(antes, atuais, tarifas, {
-        inicio, fim, usarValoresAtuais, tabela: tabelaEfetiva,
-        incluirPecas, apontamentoPecas: partes,
+        inicio, fim, usarValoresAtuais: !automatico && usarValoresAtuais, tabela: tabelaEfetiva,
+        incluirPecas: !automatico && incluirPecas, apontamentoPecas: partes,
       });
+      if (automatico && antes.apontamentos_snapshot.length === depois.apontamentos_snapshot.length && antes.apontamentos_snapshot.every((snapshot) => {
+        const atual = depois.apontamentos_snapshot.find((item) => item.id === snapshot.id);
+        return atual && !apontamentoAlterado(snapshot, atual);
+      })) {
+        toast.info("Nenhuma alteração nos apontamentos");
+        return;
+      }
       if (depois.apontamentos_snapshot.length === 0) {
         toast.warning("Nenhum apontamento no período selecionado");
         return;
@@ -241,7 +253,18 @@ function Relatorio() {
     } finally {
       setAtualizando(false);
     }
-  };
+  }, [relatorioEmEdicao, inicio, fim, invalidPeriod, pecasValidas, queryClient, usarValoresAtuais, valores, incluirPecas, pecasCombinadas, totalPecas, totalRelatorio, tabelaEfetiva]);
+
+  useEffect(() => {
+    if (search.atualizar !== 1) { atualizacaoSolicitada.current = false; return; }
+    if (atualizacaoSolicitada.current || !relatorioEmEdicao || !apontamentosCarregados || clienteId !== (relatorioEmEdicao.cliente_id ?? relatorioEmEdicao.cliente_snapshot.id)) return;
+    atualizacaoSolicitada.current = true;
+    setUsarValoresAtuais(false);
+    setIncluirPecas(false);
+    void prepararAtualizacao(true).finally(() => {
+      void navigate({ to: "/relatorio", search: { relatorio: relatorioEmEdicao.id }, replace: true });
+    });
+  }, [search.atualizar, relatorioEmEdicao, apontamentosCarregados, clienteId, prepararAtualizacao, navigate]);
 
   const shortcut = (kind: "week" | "lastWeek" | "month") => {
     const [start, end] = getShortcut(kind);
@@ -281,7 +304,6 @@ function Relatorio() {
     setPecasSelecionadas((current) => current.map((item) => item.id === id ? { ...item, quantidade } : item));
   };
 
-  const pecasValidas = pecasSelecionadas.every((item) => typeof item.quantidade === "number" && item.quantidade > 0);
   const pecasParaSalvar = () => pecasCombinadas;
   const porCliente = useMemo(() => clientes.map((cliente) => {
     const items = filtrados.filter((item) => item.cliente_id === cliente.id);
@@ -445,12 +467,25 @@ function Relatorio() {
           <Button type="button" variant="ghost" size="sm" className={activePeriod === "month" ? "bg-card" : ""} aria-pressed={activePeriod === "month"} onClick={() => shortcut("month")}>Este mês</Button>
           <Button type="button" variant="ghost" size="sm" className={activePeriod === "custom" ? "bg-card" : ""} aria-pressed={activePeriod === "custom"} onClick={() => { setActivePeriod("custom"); document.getElementById("report-start")?.focus(); }}>Personalizado</Button>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <FloatingInput id="report-start" label="De" type="date" value={inicio} onChange={(event) => { setInicio(event.target.value); setActivePeriod("custom"); }} />
-          <FloatingInput id="report-end" label="Até" type="date" value={fim} onChange={(event) => { setFim(event.target.value); setActivePeriod("custom"); }} />
+        <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
+          <div className="min-w-0 w-full"><FloatingInput className="min-w-0 w-full max-w-full" id="report-start" label="De" type="date" value={inicio} onChange={(event) => { setInicio(event.target.value); setActivePeriod("custom"); }} /></div>
+          <div className="min-w-0 w-full"><FloatingInput className="min-w-0 w-full max-w-full" id="report-end" label="Até" type="date" value={fim} onChange={(event) => { setFim(event.target.value); setActivePeriod("custom"); }} /></div>
         </div>
         {invalidPeriod && <p className="text-sm font-medium text-destructive">A data “De” deve ser anterior ou igual à data “Até”.</p>}
         <p className="text-xs text-muted-foreground">{filtrados.length} apontamento(s) · {formatMinutes(totais.trabalho)} trabalho · {formatMinutes(totais.viagem)} viagem · {totais.km} km</p>
+        {relatorioEmEdicao ? <ul className="divide-y divide-border">
+          {filtrados.map((snapshot) => {
+            const atual = apontamentos.find((item) => item.id === snapshot.id);
+            if (!atual) return <li key={snapshot.id} className="min-h-11 py-3 text-xs text-muted-foreground">{formatDateBR(snapshot.data)} · Apontamento indisponível</li>;
+            const total = calcularTotais(atual);
+            return <li key={snapshot.id}><Link to="/apontamento/$id" params={{ id: atual.id }} search={{ retorno: relatorioEmEdicao.id }} className="flex min-h-11 items-center gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{formatDateBR(atual.data)} {apontamentoAlterado(snapshot, atual) ? <span className="ml-1 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">alterado</span> : null}</p>
+                <p className="text-xs text-muted-foreground">{atual.trabalho_inicio && atual.trabalho_fim ? `${normalizeTime(atual.trabalho_inicio)} – ${normalizeTime(atual.trabalho_fim)}` : "Sem horário de trabalho"} · {formatMinutes(total.trabalho)} trabalho · {formatMinutes(total.viagem)} viagem · {total.km} km</p>
+              </div><ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
+            </Link></li>;
+          })}
+        </ul> : null}
       </Section>
       {clienteId === "all" ? (
         <Section title="Resumo por cliente" hint={`${porCliente.length} cliente(s)`}>

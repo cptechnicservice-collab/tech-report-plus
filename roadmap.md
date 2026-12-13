@@ -1,5 +1,11 @@
 # Roadmap
 
+## Editar apontamentos dentro do relatório
+- [x] Listar dados atuais com indicação de alteração e retornar ao relatório após editar/salvar.
+- [x] Preparar comparação automaticamente, mantendo preços e peças salvos, sem gravar antes da confirmação.
+- [x] Conter os campos De/Até em duas colunas sem largura mínima excedente.
+- [x] Compilação automática OK e 259 testes passaram; sem navegador, migração ou publicação.
+
 ## Fotos e comprovantes — etapa 2
 - [x] Criar backup permanente protegido e substituição atômica de um campo por vez.
 - [x] Implementar execução manual em lotes de 20 registros, conferência de bytes/hash, deduplicação, fila pendente, retomada e caches.

@@ -4,6 +4,7 @@ import { dadosClienteRelatorio } from "@/lib/pdf-report.tables";
 import { calcularValoresPeriodo, type ValorVigencia } from "@/lib/financeiro";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
+import { apontamentoAlterado, destinoAposSalvarApontamento } from "@/components/ApontamentoForm";
 
 describe("Situação financeira", () => {
   test.each([[100, 0, "pendente"], [100, -1, "pendente"], [100, 50, "parcial"], [100, 100, "pago"], [100, 120, "pago"]])("total %s, recebido %s => %s", (total, recebido, status) => {
@@ -73,6 +74,33 @@ function salvo(): RelatorioSalvo {
     data_recebimento: "2026-12-02", forma_pagamento: "pix", source_orcamento_id: "orcamento",
     parcelas: [{ id: "parcela", numero: 1, total: 1, valor: 135, vencimento: "2026-12-10", pago_em: null, forma_pagamento: "pix" }], data_pagamento_prevista: "2026-12-10", created_at: "2026-12-01", updated_at: "2026-12-01" };
 }
+
+describe("Edição de apontamento pelo relatório", () => {
+  test("retorna para comparação após salvar, sem mudar o destino habitual", () => {
+    expect(destinoAposSalvarApontamento("relatorio-1")).toEqual({ to: "/relatorio", search: { relatorio: "relatorio-1", atualizar: 1 } });
+    expect(destinoAposSalvarApontamento()).toEqual({ to: "/historico" });
+  });
+  test("ignora sincronização e horários equivalentes ao identificar alterações", () => {
+    expect(apontamentoAlterado(dia(), { ...dia(), updated_at: "nova-data", sync_status: "pending", trabalho_inicio: "08:00:00", clientes: null })).toBe(false);
+  });
+  test.each([
+    { trabalho_fim: "10:00" }, { data: "2026-12-02" }, { km_total: 200 },
+    { observacoes: "Problema na máquina" }, { diaria_tipo: "inteira" },
+    { usar_valores_cliente: true }, { pedagio: 25 },
+  ])("identifica mudança nos dados editáveis: %j", (mudanca) => {
+    expect(apontamentoAlterado(dia(), { ...dia(), ...mudanca })).toBe(true);
+  });
+  test("prepara comparação com valores congelados, sem peças novas e sem gravar o original", () => {
+    const original = salvo();
+    const copia = structuredClone(original);
+    const depois = reconstruirRelatorio(original, [{ ...dia(), trabalho_fim: "10:00" }], [{ ...tarifa, valor_hora_trabalhada: 900 }], { usarValoresAtuais: false, incluirPecas: false });
+    expect(depois.total_geral).toBe(235);
+    expect(depois.valores_snapshot).toEqual(original.valores_snapshot);
+    expect(depois.pecas_snapshot).toEqual(original.pecas_snapshot);
+    expect(original).toEqual(copia);
+    expect(apontamentoAlterado(original.apontamentos_snapshot[0]!, depois.apontamentos_snapshot[0]!)).toBe(true);
+  });
+});
 
 describe("Reconstrução explícita do relatório", () => {
   test("preserva identidade, pagamento, observação, despesas, desconto e origem", () => {
