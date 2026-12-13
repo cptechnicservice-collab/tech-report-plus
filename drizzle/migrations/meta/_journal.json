@@ -232,6 +232,13 @@
       "when": 1796161874560,
       "tag": "0032_add_valores_especiais_cliente",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797201003727,
+      "tag": "0033_arquivos_storage_policies",
+      "breakpoints": true
     }
   ]
 }
