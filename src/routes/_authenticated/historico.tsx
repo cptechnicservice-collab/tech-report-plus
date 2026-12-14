@@ -61,6 +61,7 @@ function Historico() {
   const [clienteFiltroAberto, setClienteFiltroAberto] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [somenteSemRelatorio, setSomenteSemRelatorio] = useState(false);
 
   useEffect(() => {
     const refresh = () => void getPendingApontamentoIds().then(setPendingIds);
@@ -88,13 +89,14 @@ function Historico() {
       if (clienteId && a.cliente_id !== clienteId) return false;
       if (de && a.data < de) return false;
       if (ate && a.data > ate) return false;
+      if (somenteSemRelatorio && vinculosRelatorios.has(a.id)) return false;
       if (!termo) return true;
       return (
         normalizeSearchText(a.clientes?.nome ?? "").includes(termo) ||
         normalizeSearchText(a.maquina_servico ?? "").includes(termo)
       );
     });
-  }, [apontamentos, busca, de, ate, clienteId]);
+  }, [apontamentos, busca, de, ate, clienteId, somenteSemRelatorio, vinculosRelatorios]);
 
   const clientesEncontrados = useMemo(() => {
     const termo = normalizeSearchText(clienteBusca);
@@ -102,7 +104,7 @@ function Historico() {
   }, [clientes, clienteBusca]);
 
   const totais = somarTotais(filtrados);
-  const hasFilters = Boolean(busca || de || ate || clienteId);
+  const hasFilters = Boolean(busca || de || ate || clienteId || somenteSemRelatorio);
   const esteMes = de === inicioDoMes() && ate === fimDoMes();
   const periodoAtivo = Boolean(de || ate) && !esteMes;
   const clearFilters = () => {
@@ -111,6 +113,7 @@ function Historico() {
     setAte("");
     setClienteId("");
     setClienteBusca("");
+    setSomenteSemRelatorio(false);
   };
 
   const selecionados = useMemo(() => apontamentosSelecionados(apontamentos, idsSelecionados), [apontamentos, idsSelecionados]);
@@ -166,7 +169,10 @@ function Historico() {
             <CalendarDays className="mr-1.5 h-4 w-4" />
             {periodoAtivo ? `${de ? formatDateBR(de).slice(0, 5) : "…"} – ${ate ? formatDateBR(ate).slice(0, 5) : "…"}` : "Período"}
           </Button>
-          {hasFilters && !esteMes ? (
+          <Button type="button" className={`h-12 shrink-0 rounded-full px-4 shadow-none text-sm font-semibold ${somenteSemRelatorio ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border bg-card text-foreground hover:bg-card"}`} onClick={() => setSomenteSemRelatorio((v) => !v)}>
+            <FileText className="mr-1.5 h-4 w-4" /> Sem relatório
+          </Button>
+          {hasFilters && (!esteMes || somenteSemRelatorio) ? (
             <Button type="button" variant="ghost" className="h-12 shrink-0 rounded-full px-3 text-sm text-muted-foreground" onClick={clearFilters}>
               <X className="mr-1 h-4 w-4" /> Limpar
             </Button>
@@ -311,7 +317,10 @@ function Historico() {
                   return (
                     <li key={a.id} className="relative">
                       <span aria-hidden className="absolute -left-[22px] top-5 h-2.5 w-2.5 rounded-full bg-primary ring-4 ring-background" />
-                      <div className={`ios-group relative ${bloqueado ? "opacity-40" : ""}`}>
+                      <div className={`ios-group press relative ${bloqueado ? "opacity-40" : ""}`}>
+                        {modoSelecao ? <button type="button" tabIndex={-1} aria-hidden disabled={bloqueado} onClick={() => alternarSelecionado(a)} className="absolute inset-0 z-0 rounded-[inherit] disabled:cursor-not-allowed" /> : (
+                          <Link to="/apontamento/$id" params={{ id: a.id }} aria-label={`Abrir apontamento de ${a.clientes?.nome ?? "cliente"} em ${formatDateBR(a.data)}`} className="absolute inset-0 z-0 rounded-[inherit]" />
+                        )}
                         {modoSelecao ? <button
                           type="button"
                           role="checkbox"
@@ -319,17 +328,27 @@ function Historico() {
                           aria-label={`${selecionado ? "Desmarcar" : "Selecionar"} apontamento de ${a.clientes?.nome ?? "cliente"} em ${formatDateBR(a.data)}`}
                           disabled={bloqueado}
                           onClick={() => alternarSelecionado(a)}
-                          className="absolute left-1 top-2 z-10 grid h-11 w-11 place-items-center rounded-full text-primary disabled:cursor-not-allowed"
+                          className="absolute left-1 top-2 z-20 grid h-11 w-11 place-items-center rounded-full text-primary disabled:cursor-not-allowed"
                         ><span className={`grid h-6 w-6 place-items-center rounded-md border-2 ${selecionado ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground bg-card"}`}>{selecionado ? <Check className="h-4 w-4" /> : null}</span></button> : null}
-                        <Link to="/apontamento/$id" params={{ id: a.id }} onClick={(event) => { if (modoSelecao) { event.preventDefault(); if (!bloqueado) alternarSelecionado(a); } }} className={`press block p-4 pr-14 ${modoSelecao ? "pl-14" : ""}`}>
+                        <div className={`pointer-events-none relative z-10 p-4 pr-14 ${modoSelecao ? "pl-14" : ""}`}>
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <p className="min-w-0 break-words text-[0.95rem] font-bold">{a.clientes?.nome ?? "—"}</p>
-                            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${pendente ? "bg-chip text-muted-foreground" : "bg-success/15 text-success"}`}>
-                              {pendente ? <FileText className="h-3 w-3" /> : <Check className="h-3 w-3" />}
-                              {pendente ? "Pendente de sincronização" : "Sincronizado"}
+                            <span className="flex flex-wrap items-center justify-end gap-1.5">
+                              <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${pendente ? "bg-chip text-muted-foreground" : "bg-success/15 text-success"}`}>
+                                {pendente ? <FileText className="h-3 w-3" /> : <Check className="h-3 w-3" />}
+                                {pendente ? "Pendente de sincronização" : "Sincronizado"}
+                              </span>
+                              {!modoSelecao ? (vinculo ? (
+                                <Link to="/relatorio" search={{ relatorio: vinculo.relatorioId }} aria-label={`Abrir relatório ${vinculo.numero_relatorio}`} className="pointer-events-auto relative z-20 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
+                                  <FileText className="h-3 w-3" /> {vinculo.numero_relatorio}
+                                </Link>
+                              ) : (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[0.68rem] font-semibold text-warning">
+                                  <FileText className="h-3 w-3" /> Sem relatório
+                                </span>
+                              )) : null}
                             </span>
                           </div>
-                          {vinculo ? <p className="mt-1 text-xs font-medium text-primary">No relatório {vinculo.numero_relatorio}</p> : null}
                           {a.maquina_servico ? <p className="mt-0.5 truncate text-sm text-muted-foreground">{a.maquina_servico}</p> : null}
                           <p className="mt-1.5 flex items-center gap-1.5 truncate text-sm tabular-nums">
                             <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -358,12 +377,12 @@ function Historico() {
                               {!valor.tarifaDisponivel ? <p className="mt-1 text-xs text-muted-foreground">Sem tarifa para esta data: total parcial.</p> : null}
                             </> : null}
                           </div>
-                        </Link>
+                        </div>
                         {!modoSelecao ? <ChevronRight className="pointer-events-none absolute right-3 top-5 h-5 w-5 text-muted-foreground" /> : null}
                         {!modoSelecao ? <Link
                           to="/novo"
                           search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined, parecido: a.id }}
-                          className="press absolute bottom-1.5 right-9 grid h-11 w-11 place-items-center rounded-[14px] text-primary"
+                          className="press absolute bottom-1.5 right-9 z-20 grid h-11 w-11 place-items-center rounded-[14px] text-primary"
                           aria-label="Novo a partir deste"
                           title="Novo a partir deste"
                         >
