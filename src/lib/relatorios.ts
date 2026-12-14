@@ -1,10 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import type { ReportPartItem } from "@/lib/pdf-report";
-import type { Parcela } from "@/lib/parcelas";
+import { localTodayISO, recebimentosDoRelatorio, type Parcela } from "@/lib/parcelas";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
 import { cacheCompleteRecord, measureList, mergeListCache } from "@/lib/list-cache";
 import { isRecordPending } from "@/lib/offline.queue";
@@ -162,6 +162,60 @@ export function reconstruirRelatorio(
 
 export function saldoRelatorio(relatorio: Pick<RelatorioSalvo, "total_geral" | "valor_recebido">) {
   return Math.max(0, relatorio.total_geral - (relatorio.valor_recebido ?? 0));
+}
+
+export type EtapaRelatorio = "orcamento" | "enviar" | "aguardando" | "atrasado" | "pago";
+
+const dataCurta = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+const diasEntreDatas = (inicio: string, fim: string) => Math.round((Date.parse(`${fim.slice(0, 10)}T00:00:00Z`) - Date.parse(`${inicio.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+
+export function etapaRelatorio(relatorio: RelatorioResumo, hoje = localTodayISO()): {
+  etapa: EtapaRelatorio;
+  rotulo: string;
+  detalhe: string;
+  pagas: number;
+  totalParcelas: number;
+  faltaReceber: number;
+  proximoVencimento: string | null;
+  diasAtraso: number;
+} {
+  const pagas = relatorio.parcelas.filter((parcela) => parcela.pago_em).length;
+  const totalParcelas = relatorio.parcelas.length;
+  const faltaReceber = saldoRelatorio(relatorio);
+  const recebimentos = recebimentosDoRelatorio(relatorio, hoje);
+  const pendentes = recebimentos.filter((item) => item.info.tipo !== "pago").sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  const proximo = pendentes[0] ?? null;
+  const atrasado = pendentes.find((item) => item.info.tipo === "atrasado");
+  const base = { pagas, totalParcelas, faltaReceber, proximoVencimento: proximo?.vencimento ?? null, diasAtraso: atrasado?.info.dias ?? 0 };
+
+  if (relatorio.status_relatorio === "orcamento_nao_confirmado") {
+    return { ...base, etapa: "orcamento", rotulo: "Orçamento não confirmado", detalhe: `${dataCurta(relatorio.inicio)} a ${dataCurta(relatorio.fim)} · aguardando confirmação` };
+  }
+  if (relatorio.status_relatorio === "concluido" || relatorio.pagamento_status === "pago") {
+    const forma = formasPagamento.find((item) => item.value === relatorio.forma_pagamento)?.label;
+    const detalhe = relatorio.data_recebimento
+      ? `Recebido em ${dataCurta(relatorio.data_recebimento)}${forma ? ` · ${forma}` : ""}`
+      : "Relatório concluído";
+    return { ...base, etapa: "pago", rotulo: "Pago", detalhe };
+  }
+  if (atrasado) {
+    return { ...base, etapa: "atrasado", rotulo: "Atrasado", detalhe: `Venceu ${dataCurta(atrasado.vencimento)} · há ${atrasado.info.dias} ${atrasado.info.dias === 1 ? "dia" : "dias"} · falta ${formatCurrency(faltaReceber)}` };
+  }
+  const aguardando = relatorio.status_relatorio === "aguardando_pagamento"
+    || (relatorio.status_relatorio === "pendente" && (Boolean(relatorio.data_pagamento_prevista) || totalParcelas > 0));
+  if (aguardando) {
+    if (totalParcelas > 0) {
+      return { ...base, etapa: "aguardando", rotulo: `${pagas} de ${totalParcelas} parcelas pagas`, detalhe: proximo ? `Próxima ${dataCurta(proximo.vencimento)} · falta ${formatCurrency(faltaReceber)}` : `Falta ${formatCurrency(faltaReceber)}` };
+    }
+    const dias = proximo ? Math.max(0, diasEntreDatas(hoje, proximo.vencimento)) : null;
+    const parcial = relatorio.valor_recebido > 0 ? ` · Recebido ${formatCurrency(relatorio.valor_recebido)} · falta ${formatCurrency(faltaReceber)}` : "";
+    const detalhe = proximo
+      ? `Vence ${dataCurta(proximo.vencimento)} · em ${dias} ${dias === 1 ? "dia" : "dias"}${parcial}`
+      : relatorio.valor_recebido > 0 ? `Recebido ${formatCurrency(relatorio.valor_recebido)} · falta ${formatCurrency(faltaReceber)}` : "Pagamento ainda não recebido";
+    return { ...base, etapa: "aguardando", rotulo: "Aguardando pagamento", detalhe };
+  }
+  const prontoDias = Math.max(0, diasEntreDatas(relatorio.created_at, hoje));
+  return { ...base, etapa: "enviar", rotulo: "A enviar", detalhe: `${dataCurta(relatorio.inicio)} a ${dataCurta(relatorio.fim)} · pronto há ${prontoDias} ${prontoDias === 1 ? "dia" : "dias"}` };
 }
 
 function normalizeRelatorio(item: RelatorioSalvo): RelatorioSalvo {

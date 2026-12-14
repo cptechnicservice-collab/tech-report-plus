@@ -3,7 +3,7 @@ import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, Camera, Download, Eye, EyeOff, FilePenLine, FileText, HandCoins, ImagePlus, MessageSquareText, Paperclip, Plus, ReceiptText, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Camera, ChevronDown, CircleAlert, CircleCheck, Clock3, Download, Eye, EyeOff, FilePenLine, FileText, HandCoins, ImagePlus, MessageSquareText, Paperclip, Plus, ReceiptText, Search, Send, SlidersHorizontal, Trash2, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell, Section } from "@/components/PageShell";
@@ -23,10 +23,10 @@ import { formatCurrency } from "@/lib/financeiro";
 import { isDecimalBRInput, parseDecimalBR } from "@/lib/decimal-br";
 import { salvarArquivo } from "@/lib/arquivos";
 import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/components/ParcelamentoEditor";
-import { recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
+import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
 import { generateClientReport, generatePaymentReceipt } from "@/lib/pdf-report";
-import { fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, saldoRelatorio, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
+import { etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
 
 type DespesaEditavel = Omit<DespesaRelatorio, "valor"> & { valor: string; anexos: AnexoDespesa[] };
 
@@ -39,6 +39,17 @@ const STATUS_RELATORIO_ORDER: Record<StatusRelatorio, number> = {
   aguardando_pagamento: 1,
   concluido: 2,
 };
+
+const ETAPA_APARENCIA: Record<EtapaRelatorio, { faixa: string; etiqueta: string; contador: string; Icon: LucideIcon }> = {
+  orcamento: { faixa: "bg-muted-foreground/40", etiqueta: "bg-muted text-muted-foreground", contador: "border-border bg-muted text-muted-foreground", Icon: FileText },
+  enviar: { faixa: "bg-warning", etiqueta: "bg-warning/15 text-warning-foreground", contador: "border-warning/25 bg-warning/10 text-warning-foreground", Icon: Send },
+  aguardando: { faixa: "bg-info", etiqueta: "bg-info/15 text-info", contador: "border-info/25 bg-info/10 text-info", Icon: Clock3 },
+  atrasado: { faixa: "bg-destructive", etiqueta: "bg-destructive/15 text-destructive", contador: "border-destructive/25 bg-destructive/10 text-destructive", Icon: CircleAlert },
+  pago: { faixa: "bg-success", etiqueta: "bg-success/15 text-success", contador: "border-success/25 bg-success/10 text-success", Icon: CircleCheck },
+};
+const ETAPAS_CONTADOR = ["enviar", "aguardando", "atrasado", "pago"] as const;
+type EtapaContador = typeof ETAPAS_CONTADOR[number];
+const ETAPA_CONTADOR_ROTULO: Record<EtapaContador, string> = { enviar: "A enviar", aguardando: "Aguardando", atrasado: "Atrasado", pago: "Pago" };
 
 const FILTROS_VENCIMENTO = [
   { id: "todos", label: "Todos" },
@@ -113,6 +124,8 @@ function RelatoriosSalvos() {
   const [filtroVencimento, setFiltroVencimento] = useState<FiltroVencimento>(search.vencimento ?? "todos");
   const [mostrarAvulsos, setMostrarAvulsos] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [etapaFiltro, setEtapaFiltro] = useState<EtapaContador | null>(null);
+  const [expandidoId, setExpandidoId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { data: relatorios = [], isLoading } = useQuery({ queryKey: ["relatorios-salvos"], queryFn: fetchRelatoriosSalvos });
 
@@ -149,47 +162,66 @@ function RelatoriosSalvos() {
     setPeriodo("ultimos");
     selectStatus("todos");
     setStatusRelatorio("ativos");
+    setEtapaFiltro(null);
   };
 
-  const relatoriosVisiveis = useMemo(() => {
+  const relatoriosFiltrados = useMemo(() => {
     const term = normalizeSearchText(busca);
     const agora = new Date();
     const limiteDias = periodo === "30" ? 30 : periodo === "60" ? 60 : null;
-    return [...relatorios]
-      .filter((item) => {
-        if (term && !normalizeSearchText(item.cliente_nome).includes(term)) return false;
-        const naoConfirmado = item.status_relatorio === "orcamento_nao_confirmado";
-        if (Boolean(search.naoConfirmados) !== naoConfirmado) return false;
-        if (search.naoConfirmados) return true;
-        if (statusRelatorio === "ativos" && item.status_relatorio === "concluido") return false;
-        if (statusRelatorio !== "todos" && statusRelatorio !== "ativos" && item.status_relatorio !== statusRelatorio) return false;
-        if (status === "aberto" && item.pagamento_status === "pago") return false;
-        if (status === "recebido" && item.valor_recebido <= 0) return false;
-        if (status !== "todos" && status !== "aberto" && status !== "recebido" && item.pagamento_status !== status) return false;
-        if (filtroVencimento !== "todos") {
-          const recs = recebimentosDoRelatorio(item);
-          const ok = recs.some((r) => filtroVencimento === "pago" ? r.info.tipo === "pago"
-            : filtroVencimento === "atrasado" ? r.info.tipo === "atrasado"
-            : filtroVencimento === "hoje" ? r.info.tipo === "hoje"
-            : r.info.tipo !== "pago" && r.info.tipo !== "atrasado" && r.info.dias <= Number(filtroVencimento));
-          if (!ok) return false;
-        }
-        if (search.periodo) {
-          const dataPeriodo = status === "recebido" ? item.data_recebimento : item.fim;
-          if (!dataPeriodo?.startsWith(search.periodo)) return false;
-        }
-        if (limiteDias == null) return true;
-        const limite = new Date(agora);
-        limite.setDate(limite.getDate() - limiteDias);
-        return new Date(item.created_at) >= limite;
-      })
-      .sort((a, b) => {
-        const statusDifference = STATUS_RELATORIO_ORDER[a.status_relatorio] - STATUS_RELATORIO_ORDER[b.status_relatorio];
-        if (statusDifference !== 0) return statusDifference;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      })
-      .slice(0, periodo === "ultimos" ? 12 : undefined);
+    return relatorios.filter((item) => {
+      if (term && !normalizeSearchText(item.cliente_nome).includes(term)) return false;
+      const naoConfirmado = item.status_relatorio === "orcamento_nao_confirmado";
+      if (Boolean(search.naoConfirmados) !== naoConfirmado) return false;
+      if (search.naoConfirmados) return true;
+      if (statusRelatorio === "ativos" && item.status_relatorio === "concluido") return false;
+      if (statusRelatorio !== "todos" && statusRelatorio !== "ativos" && item.status_relatorio !== statusRelatorio) return false;
+      if (status === "aberto" && item.pagamento_status === "pago") return false;
+      if (status === "recebido" && item.valor_recebido <= 0) return false;
+      if (status !== "todos" && status !== "aberto" && status !== "recebido" && item.pagamento_status !== status) return false;
+      if (filtroVencimento !== "todos") {
+        const recs = recebimentosDoRelatorio(item);
+        const ok = recs.some((r) => filtroVencimento === "pago" ? r.info.tipo === "pago"
+          : filtroVencimento === "atrasado" ? r.info.tipo === "atrasado"
+          : filtroVencimento === "hoje" ? r.info.tipo === "hoje"
+          : r.info.tipo !== "pago" && r.info.tipo !== "atrasado" && r.info.dias <= Number(filtroVencimento));
+        if (!ok) return false;
+      }
+      if (search.periodo) {
+        const dataPeriodo = status === "recebido" ? item.data_recebimento : item.fim;
+        if (!dataPeriodo?.startsWith(search.periodo)) return false;
+      }
+      if (limiteDias == null) return true;
+      const limite = new Date(agora);
+      limite.setDate(limite.getDate() - limiteDias);
+      return new Date(item.created_at) >= limite;
+    });
   }, [busca, periodo, relatorios, search.naoConfirmados, search.periodo, status, statusRelatorio, filtroVencimento]);
+
+  const hoje = localTodayISO();
+  const relatoriosComEtapa = useMemo(() => relatoriosFiltrados.map((item) => ({ item, etapa: etapaRelatorio(item, hoje) })), [relatoriosFiltrados, hoje]);
+  const contadores = useMemo(() => {
+    const resultado: Record<EtapaContador, { quantidade: number; total: number }> = {
+      enviar: { quantidade: 0, total: 0 }, aguardando: { quantidade: 0, total: 0 },
+      atrasado: { quantidade: 0, total: 0 }, pago: { quantidade: 0, total: 0 },
+    };
+    for (const { item, etapa } of relatoriosComEtapa) {
+      if (etapa.etapa === "orcamento") continue;
+      resultado[etapa.etapa].quantidade += 1;
+      resultado[etapa.etapa].total += etapa.etapa === "enviar" || etapa.etapa === "pago" ? item.total_geral : etapa.faltaReceber;
+    }
+    return resultado;
+  }, [relatoriosComEtapa]);
+  const relatoriosVisiveis = useMemo(() => relatoriosComEtapa
+    .filter(({ etapa }) => !etapaFiltro || etapa.etapa === etapaFiltro)
+    .sort((a, b) => {
+      const atrasoDifference = Number(b.etapa.etapa === "atrasado") - Number(a.etapa.etapa === "atrasado");
+      if (atrasoDifference !== 0) return atrasoDifference;
+      const statusDifference = STATUS_RELATORIO_ORDER[a.item.status_relatorio] - STATUS_RELATORIO_ORDER[b.item.status_relatorio];
+      if (statusDifference !== 0) return statusDifference;
+      return new Date(b.item.created_at).getTime() - new Date(a.item.created_at).getTime();
+    })
+    .slice(0, periodo === "ultimos" ? 12 : undefined), [relatoriosComEtapa, etapaFiltro, periodo]);
 
   useEffect(() => {
     if (!search.abrir) return;
@@ -449,12 +481,13 @@ function RelatoriosSalvos() {
     pago: { label: "Pago", className: "bg-success/15 text-success" },
   };
 
-  const filtrosAtivos = [periodo !== "ultimos", status !== "todos", filtroVencimento !== "todos", statusRelatorio !== "ativos"].filter(Boolean).length;
+  const filtrosAtivos = [periodo !== "ultimos", status !== "todos", filtroVencimento !== "todos", statusRelatorio !== "ativos", etapaFiltro !== null].filter(Boolean).length;
   const resumoFiltros = [
     filtros.find((f) => f.id === periodo)?.label,
     status === "todos" ? null : status === "aberto" ? "Em aberto" : status === "recebido" ? "Recebidos" : statusInfo[status].label,
     filtroVencimento === "todos" ? null : `Vencimento: ${FILTROS_VENCIMENTO.find((f) => f.id === filtroVencimento)?.label}`,
     statusRelatorio === "ativos" ? "Ativos" : statusRelatorio === "todos" ? "Todas as situações" : statusRelatorioOptions.find((f) => f.value === statusRelatorio)?.label,
+    etapaFiltro ? `Etapa: ${ETAPA_CONTADOR_ROTULO[etapaFiltro]}` : null,
     mostrarAvulsos ? "Avulsos visíveis" : null,
   ].filter(Boolean).join(" · ");
 
@@ -472,6 +505,17 @@ function RelatoriosSalvos() {
           <Button asChild type="button" variant="ghost" size="sm" className="h-8 rounded-lg px-3"><Link to="/relatorios-salvos" search={search.status ? { status: search.status } : {}}>Limpar</Link></Button>
         </div>
       ) : null}
+
+      {!search.naoConfirmados ? <div className="grid grid-cols-2 gap-2" aria-label="Resumo por etapa">
+        {ETAPAS_CONTADOR.map((etapa) => {
+          const aparencia = ETAPA_APARENCIA[etapa];
+          const contador = contadores[etapa];
+          return <Button key={etapa} type="button" variant="outline" aria-pressed={etapaFiltro === etapa} onClick={() => setEtapaFiltro((atual) => atual === etapa ? null : etapa)} className={`h-auto min-h-20 flex-col items-start gap-1 whitespace-normal rounded-2xl border px-3 py-3 text-left shadow-none ${aparencia.contador} ${etapaFiltro === etapa ? "ring-2 ring-primary ring-offset-2" : ""}`}>
+            <span className="text-xs font-semibold">{ETAPA_CONTADOR_ROTULO[etapa]} · {contador.quantidade}</span>
+            <span className="text-sm font-bold tabular-nums">{etapa === "aguardando" ? "falta " : ""}{formatCurrency(contador.total)}</span>
+          </Button>;
+        })}
+      </div> : null}
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <p className="min-w-0 text-xs leading-relaxed text-muted-foreground">{resumoFiltros}</p>
@@ -563,39 +607,43 @@ function RelatoriosSalvos() {
         <div className="ios-group px-5 py-10 text-center"><FileText className="mx-auto h-9 w-9 text-muted-foreground" /><p className="mt-3 font-semibold">{relatorios.length ? "Nenhum resultado para estes filtros" : "Nenhum relatório salvo"}</p><p className="mt-1 text-sm text-muted-foreground">{relatorios.length ? "Ajuste ou limpe os filtros para ver outros relatórios." : "Salve um relatório para consultá-lo aqui."}</p>{relatorios.length ? <Button type="button" variant="outline" className="mt-4 rounded-xl" onClick={clearFilters}>Limpar filtros</Button> : null}</div>
       ) : (
         <Section title="Documentos" hint={`${relatoriosVisiveis.length} exibido(s)`}>
-          <ul className="-my-4 divide-y divide-border">
-            {relatoriosVisiveis.map((item) => (
-              <li key={item.id} className="py-4">
-                <div className="flex items-start gap-3">
-                  <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary"><CalendarRange className="h-5 w-5" /></span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0"><p className="font-semibold leading-snug">{item.cliente_nome}</p><div className="mt-1 flex flex-wrap gap-1"><span className={`inline-flex rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${statusInfo[item.pagamento_status].className}`}>{statusInfo[item.pagamento_status].label}</span><span className="inline-flex rounded-full bg-secondary px-2 py-0.5 text-[0.68rem] font-semibold text-secondary-foreground">{statusRelatorioOptions.find((option) => option.value === item.status_relatorio)?.label}</span></div></div>
-                      <p className="shrink-0 text-base font-bold tabular-nums text-primary">{formatCurrency(item.total_geral)}</p>
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{formatDateBR(item.inicio)} a {formatDateBR(item.fim)}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Serviços {formatCurrency(item.total_servicos)} · Peças {formatCurrency(item.total_pecas)}{item.total_despesas > 0 ? ` · Despesas ${formatCurrency(item.total_despesas)}` : ""}{item.desconto > 0 ? ` · Desconto ${formatCurrency(item.desconto)}` : ""}</p>
-                    {item.pagamento_status !== "pago" ? <p className="mt-1 text-xs font-medium text-warning-foreground">Saldo {formatCurrency(saldoRelatorio(item))}</p> : null}
-                    {(() => { const prox = recebimentosDoRelatorio(item).find((r) => r.info.tipo !== "pago"); return prox ? <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs"><span className={`inline-flex rounded-full px-2 py-0.5 font-semibold ${prox.info.className}`}>{prox.info.label}</span><span className="text-muted-foreground">{prox.label} · vence {formatDateBR(prox.vencimento)} · {formatCurrency(prox.valor)}</span></p> : null; })()}
-                    {item.observacao_relatorio ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">Obs.: {item.observacao_relatorio}</p> : null}
+          <ul className="-my-4 space-y-3 py-4">
+            {relatoriosVisiveis.map(({ item, etapa }) => {
+              const aparencia = ETAPA_APARENCIA[etapa.etapa];
+              const Icon = aparencia.Icon;
+              const aberto = expandidoId === item.id;
+              return <li key={item.id} className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                <span className={`absolute inset-y-0 left-0 w-[5px] ${aparencia.faixa}`} aria-hidden="true" />
+                <button type="button" aria-expanded={aberto} aria-controls={`report-actions-${item.id}`} onClick={() => setExpandidoId(aberto ? null : item.id)} className="min-h-24 w-full py-4 pl-5 pr-3 text-left">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="min-w-0 flex-1 truncate font-semibold">{item.cliente_nome}</p>
+                    <div className="flex shrink-0 items-center gap-1.5"><p className="text-base font-bold tabular-nums text-primary">{formatCurrency(item.total_geral)}</p><ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${aberto ? "rotate-180" : ""}`} /></div>
                   </div>
-                </div>
-                <div className="mt-3 pl-[3.25rem]">
-                  <label htmlFor={`report-status-${item.id}`} className="mb-1 block text-xs font-medium text-muted-foreground">Situação</label>
-                  <select id={`report-status-${item.id}`} aria-label={`Situação do relatório de ${item.cliente_nome}`} value={item.status_relatorio} disabled={saveStatusRelatorio.isPending} onChange={(event) => saveStatusRelatorio.mutate({ item, value: event.target.value as StatusRelatorio })} className="ios-field h-11 w-full border px-3 text-sm font-medium">
-                    {statusRelatorioOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 pl-[3.25rem]">
-                  <Button asChild variant="outline" className="h-10 rounded-xl"><Link to="/relatorio" search={{ relatorio: item.id }}><FilePenLine className="mr-2 h-4 w-4" />Editar</Link></Button>
-                  <Button variant="outline" className="h-10 rounded-xl" onClick={() => openRecebimento(item)}><HandCoins className="mr-2 h-4 w-4" />Recebimento</Button>
+                  <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold ${aparencia.etiqueta}`}><Icon className="h-3.5 w-3.5" />{etapa.rotulo}</span>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{etapa.detalhe}</p>
+                  {etapa.totalParcelas > 0 ? <div className="mt-3 flex gap-1" role="img" aria-label={`${etapa.pagas} de ${etapa.totalParcelas} parcelas pagas`}>{item.parcelas.map((parcela) => <span key={parcela.id} className={`h-1.5 min-w-1 flex-1 rounded-full ${parcela.pago_em ? "bg-success" : "bg-info/20"}`} />)}</div> : null}
+                </button>
+                {aberto ? <div id={`report-actions-${item.id}`} className="border-t border-border px-4 py-4 pl-5">
+                  <p className="text-xs text-muted-foreground">Serviços {formatCurrency(item.total_servicos)} · Peças {formatCurrency(item.total_pecas)}{item.total_despesas > 0 ? ` · Despesas ${formatCurrency(item.total_despesas)}` : ""}{item.desconto > 0 ? ` · Desconto ${formatCurrency(item.desconto)}` : ""}</p>
+                  {item.observacao_relatorio ? <p className="mt-2 text-xs text-muted-foreground">Obs.: {item.observacao_relatorio}</p> : null}
+                  {etapa.etapa === "enviar" ? <Button className="mt-4 h-11 w-full rounded-xl" disabled={saveStatusRelatorio.isPending} onClick={() => saveStatusRelatorio.mutate({ item, value: "aguardando_pagamento" })}><Send className="mr-2 h-4 w-4" />Marcar como enviado</Button> : null}
+                  <div className="mt-4">
+                    <label htmlFor={`report-status-${item.id}`} className="mb-1 block text-xs font-medium text-muted-foreground">Situação</label>
+                    <select id={`report-status-${item.id}`} aria-label={`Situação do relatório de ${item.cliente_nome}`} value={item.status_relatorio} disabled={saveStatusRelatorio.isPending} onChange={(event) => saveStatusRelatorio.mutate({ item, value: event.target.value as StatusRelatorio })} className="ios-field h-11 w-full border px-3 text-sm font-medium">
+                      {statusRelatorioOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Button asChild variant="outline" className="h-10 rounded-xl"><Link to="/relatorio" search={{ relatorio: item.id }}><FilePenLine className="mr-2 h-4 w-4" />Editar</Link></Button>
+                    <Button variant="outline" className="h-10 rounded-xl" onClick={() => openRecebimento(item)}><HandCoins className="mr-2 h-4 w-4" />Recebimento</Button>
                     <Button variant="outline" className="h-10 rounded-xl" onClick={() => openObservacao(item)}><MessageSquareText className="mr-2 h-4 w-4" />Valores e obs.</Button>
-                  <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === item.id} onClick={() => void generate(item)}><Download className="mr-2 h-4 w-4" />Relatório</Button>
-                  {item.valor_recebido > 0 ? <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === `recibo-${item.id}`} onClick={() => void generateReceipt(item)}><ReceiptText className="mr-2 h-4 w-4" />Recibo</Button> : <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} será removido. Os apontamentos originais não serão apagados.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
-                  {item.valor_recebido > 0 ? <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="col-span-2 h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} será removido. Os apontamentos originais não serão apagados.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> : null}
-                </div>
-              </li>
-            ))}
+                    <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === item.id} onClick={() => void generate(item)}><Download className="mr-2 h-4 w-4" />Relatório</Button>
+                    {item.valor_recebido > 0 ? <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === `recibo-${item.id}`} onClick={() => void generateReceipt(item)}><ReceiptText className="mr-2 h-4 w-4" />Recibo</Button> : <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} será removido. Os apontamentos originais não serão apagados.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
+                    {item.valor_recebido > 0 ? <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="col-span-2 h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} será removido. Os apontamentos originais não serão apagados.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> : null}
+                  </div>
+                </div> : null}
+              </li>;
+            })}
           </ul>
         </Section>
       )}
