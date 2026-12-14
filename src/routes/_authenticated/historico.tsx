@@ -1,6 +1,6 @@
 import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Check, ChevronRight, Clock, Copy, FileText, MapPin, Search, UserRound, X } from "lucide-react";
 import { formatDuracao } from "@/lib/duracao-format";
@@ -11,6 +11,8 @@ import { PageShell } from "@/components/PageShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { apontamentosEmRelatorios, apontamentosSelecionados, fetchRelatoriosComApontamentos, podeSelecionarApontamento } from "@/lib/relatorios";
 import { getPendingApontamentoIds, subscribeOfflineStatus } from "@/lib/offline";
 import {
   calcularTotais,
@@ -46,6 +48,10 @@ export const Route = createFileRoute("/_authenticated/historico")({
 });
 
 function Historico() {
+  const navigate = useNavigate();
+  const [modoSelecao, setModoSelecao] = useState(false);
+  const [idsSelecionados, setIdsSelecionados] = useState<Set<string>>(new Set());
+  const [confirmarInclusao, setConfirmarInclusao] = useState<Apt | null>(null);
   const [visibleCount, setVisibleCount] = useState(40);
   const [busca, setBusca] = useState("");
   const [de, setDe] = useState(() => inicioDoMes());
@@ -69,6 +75,8 @@ function Historico() {
   const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: fetchClientes });
   const valoresQuery = useQuery({ queryKey: ["valores"], queryFn: fetchValores, networkMode: "always" });
   const pecasQuery = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas, networkMode: "always" });
+  const relatoriosApontamentosQuery = useQuery({ queryKey: ["relatorios-apontamentos"], queryFn: fetchRelatoriosComApontamentos, networkMode: "always" });
+  const vinculosRelatorios = useMemo(() => apontamentosEmRelatorios(relatoriosApontamentosQuery.data ?? []), [relatoriosApontamentosQuery.data]);
   const valoresDiarios = useMemo(() => new Map(apontamentos.map((apontamento) => [
     apontamento.id,
     calcularValorApontamento(apontamento, valoresQuery.data ?? [], pecasQuery.data ?? [], { tabela: "auto" }),
@@ -104,6 +112,35 @@ function Historico() {
     setClienteId("");
     setClienteBusca("");
   };
+
+  const selecionados = useMemo(() => apontamentosSelecionados(apontamentos, idsSelecionados), [apontamentos, idsSelecionados]);
+  const totaisSelecionados = somarTotais(selecionados);
+  const diasSelecionados = new Set(selecionados.map((item) => item.data)).size;
+  const valorSelecionado = selecionados.reduce((total, item) => total + (valoresDiarios.get(item.id)?.totalGeral ?? 0), 0);
+  const clienteTravado = selecionados[0]?.cliente_id ?? null;
+
+  const alternarSelecionado = (apontamento: Apt, confirmado = false) => {
+    if (!podeSelecionarApontamento(selecionados, apontamento)) return;
+    const vinculo = vinculosRelatorios.get(apontamento.id);
+    if (vinculo && !idsSelecionados.has(apontamento.id) && !confirmado) {
+      setConfirmarInclusao(apontamento);
+      return;
+    }
+    setIdsSelecionados((atual) => {
+      const proximo = new Set(atual);
+      if (proximo.has(apontamento.id)) proximo.delete(apontamento.id);
+      else proximo.add(apontamento.id);
+      return proximo;
+    });
+  };
+
+  const cancelarSelecao = () => {
+    setModoSelecao(false);
+    setIdsSelecionados(new Set());
+    setConfirmarInclusao(null);
+  };
+
+  const clienteAtalho = clienteTravado ?? clienteId;
 
   return (
     <PageShell large title="Histórico">
@@ -223,9 +260,15 @@ function Historico() {
         </div>
           </div>
         ) : null}
-        <Link to="/relatorio" search={{ relatorio: undefined }} className="press inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-primary">
-          <FileText className="h-4 w-4" /> Gerar relatório em PDF
-        </Link>
+        {!modoSelecao ? <Button type="button" variant="ghost" className="min-h-11 px-1 text-sm font-medium text-primary" onClick={() => setModoSelecao(true)}>
+          <FileText className="mr-1.5 h-4 w-4" /> Criar relatório
+        </Button> : <div className="space-y-2">
+          <p className="px-1 text-xs text-muted-foreground">Toque nos apontamentos para escolher. {clienteTravado ? "Um relatório por cliente." : ""}</p>
+          {clienteAtalho ? <Button type="button" variant="outline" className="min-h-11 w-full rounded-xl text-sm" onClick={() => {
+            const ids = filtrados.filter((item) => item.cliente_id === clienteAtalho && !vinculosRelatorios.has(item.id)).map((item) => item.id);
+            setIdsSelecionados(new Set(ids));
+          }}>Selecionar todos deste cliente no filtro</Button> : null}
+        </div>}
         <div className="grid grid-cols-3 divide-x divide-border rounded-[24px] border border-border bg-card py-3">
           {[
             { icon: FileText, value: `${filtrados.length}`, label: filtrados.length === 1 ? "atendimento" : "atendimentos" },
@@ -262,11 +305,23 @@ function Historico() {
                   const pendente = pendingIds.has(a.id);
                   const valor = valoresDiarios.get(a.id);
                   const valoresCarregados = valoresQuery.data !== undefined && pecasQuery.data !== undefined;
+                  const selecionado = idsSelecionados.has(a.id);
+                  const vinculo = vinculosRelatorios.get(a.id);
+                  const bloqueado = modoSelecao && !podeSelecionarApontamento(selecionados, a);
                   return (
                     <li key={a.id} className="relative">
                       <span aria-hidden className="absolute -left-[22px] top-5 h-2.5 w-2.5 rounded-full bg-primary ring-4 ring-background" />
-                      <div className="ios-group relative">
-                        <Link to="/apontamento/$id" params={{ id: a.id }} className="press block p-4 pr-14">
+                      <div className={`ios-group relative ${bloqueado ? "opacity-40" : ""}`}>
+                        {modoSelecao ? <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={selecionado}
+                          aria-label={`${selecionado ? "Desmarcar" : "Selecionar"} apontamento de ${a.clientes?.nome ?? "cliente"} em ${formatDateBR(a.data)}`}
+                          disabled={bloqueado}
+                          onClick={() => alternarSelecionado(a)}
+                          className="absolute left-1 top-2 z-10 grid h-11 w-11 place-items-center rounded-full text-primary disabled:cursor-not-allowed"
+                        ><span className={`grid h-6 w-6 place-items-center rounded-md border-2 ${selecionado ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground bg-card"}`}>{selecionado ? <Check className="h-4 w-4" /> : null}</span></button> : null}
+                        <Link to="/apontamento/$id" params={{ id: a.id }} onClick={(event) => { if (modoSelecao) { event.preventDefault(); if (!bloqueado) alternarSelecionado(a); } }} className={`press block p-4 pr-14 ${modoSelecao ? "pl-14" : ""}`}>
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <p className="min-w-0 break-words text-[0.95rem] font-bold">{a.clientes?.nome ?? "—"}</p>
                             <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${pendente ? "bg-chip text-muted-foreground" : "bg-success/15 text-success"}`}>
@@ -274,6 +329,7 @@ function Historico() {
                               {pendente ? "Pendente de sincronização" : "Sincronizado"}
                             </span>
                           </div>
+                          {vinculo ? <p className="mt-1 text-xs font-medium text-primary">No relatório {vinculo.numero_relatorio}</p> : null}
                           {a.maquina_servico ? <p className="mt-0.5 truncate text-sm text-muted-foreground">{a.maquina_servico}</p> : null}
                           <p className="mt-1.5 flex items-center gap-1.5 truncate text-sm tabular-nums">
                             <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -303,8 +359,8 @@ function Historico() {
                             </> : null}
                           </div>
                         </Link>
-                        <ChevronRight className="pointer-events-none absolute right-3 top-5 h-5 w-5 text-muted-foreground" />
-                        <Link
+                        {!modoSelecao ? <ChevronRight className="pointer-events-none absolute right-3 top-5 h-5 w-5 text-muted-foreground" /> : null}
+                        {!modoSelecao ? <Link
                           to="/novo"
                           search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined, parecido: a.id }}
                           className="press absolute bottom-1.5 right-9 grid h-11 w-11 place-items-center rounded-[14px] text-primary"
@@ -312,7 +368,7 @@ function Historico() {
                           title="Novo a partir deste"
                         >
                           <Copy className="h-4 w-4" />
-                        </Link>
+                        </Link> : null}
                       </div>
                     </li>
                   );
@@ -324,6 +380,23 @@ function Historico() {
       )}
       {filtrados.length > visibleCount ? <Button type="button" variant="outline" className="h-12 w-full rounded-xl" onClick={() => setVisibleCount((count) => count + 40)}>Carregar mais {Math.min(40, filtrados.length - visibleCount)}</Button> : null}
       <RecebimentosAvulsosSection clienteId={clienteId} inicio={de} fim={ate} busca={busca} />
+      {modoSelecao ? <>
+        <div className="h-44" aria-hidden="true" />
+        <div className="fixed inset-x-3 bottom-[calc(var(--bottom-nav-clearance)-0.75rem)] z-30 mx-auto max-w-lg rounded-[20px] border border-border bg-card p-3 shadow-nav">
+          <p className="text-center text-xs font-medium tabular-nums">{selecionados.length} selecionados · {diasSelecionados} {diasSelecionados === 1 ? "dia" : "dias"} · {formatDuracao(totaisSelecionados.trabalho)} trabalho · {totaisSelecionados.km} km</p>
+          <p className="mt-0.5 text-center font-display text-lg font-bold text-primary tabular-nums">{formatCurrency(valorSelecionado)}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" className="h-12 rounded-xl" onClick={cancelarSelecao}>Cancelar</Button>
+            <Button type="button" className="h-12 rounded-xl" disabled={selecionados.length === 0} onClick={() => void navigate({ to: "/relatorio", search: { apontamentos: selecionados.map((item) => item.id).join(",") } })}>Criar relatório</Button>
+          </div>
+        </div>
+      </> : null}
+      <AlertDialog open={Boolean(confirmarInclusao)} onOpenChange={(open) => { if (!open) setConfirmarInclusao(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Apontamento já relatado</AlertDialogTitle><AlertDialogDescription>Já está no relatório {confirmarInclusao ? vinculosRelatorios.get(confirmarInclusao.id)?.numero_relatorio : ""}. Incluir mesmo assim?</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => { if (confirmarInclusao) alternarSelecionado(confirmarInclusao, true); setConfirmarInclusao(null); }}>Incluir</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageShell>
   );
 }

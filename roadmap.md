@@ -1,5 +1,10 @@
 # Roadmap
 
+## Criar relatório escolhendo apontamentos
+- [x] Selecionar apontamentos de um cliente no Histórico, avisar vínculos existentes e levar a seleção ao relatório.
+- [x] Permitir marcar/desmarcar apontamentos no relatório novo e calcular/salvar somente os escolhidos, preservando o modo edição.
+- [x] Empilhar De/Até em telas estreitas; 270 testes passaram e compilação automática OK, sem navegador, migração ou publicação.
+
 ## Editar apontamentos dentro do relatório
 - [x] Listar dados atuais com indicação de alteração e retornar ao relatório após editar/salvar.
 - [x] Preparar comparação automaticamente, mantendo preços e peças salvos, sem gravar antes da confirmação.

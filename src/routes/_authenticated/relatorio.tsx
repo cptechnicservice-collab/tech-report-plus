@@ -16,15 +16,16 @@ import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
 import { saveRelatorioOffline } from "@/lib/offline";
-import { fetchRelatorioSalvo, numeroRelatorio, reconstruirRelatorio, statusPagamento, type RelatorioSalvo } from "@/lib/relatorios";
+import { apontamentosEmRelatorios, apontamentosSelecionados, fetchRelatorioSalvo, fetchRelatoriosComApontamentos, numeroRelatorio, periodoDosApontamentos, reconstruirRelatorio, statusPagamento, type RelatorioSalvo } from "@/lib/relatorios";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 import { FloatingInput, FloatingSelect } from "@/components/FloatingField";
 
 export const Route = createFileRoute("/_authenticated/relatorio")({
-  validateSearch: (search: Record<string, unknown>): { relatorio?: string | undefined; atualizar?: number } => ({
+  validateSearch: (search: Record<string, unknown>): { relatorio?: string | undefined; atualizar?: number; apontamentos?: string } => ({
     ...(typeof search["relatorio"] === "string" ? { relatorio: search["relatorio"] } : {}),
     ...(search["atualizar"] === 1 || search["atualizar"] === "1" ? { atualizar: 1 } : {}),
+    ...(typeof search["apontamentos"] === "string" ? { apontamentos: search["apontamentos"] } : {}),
   }),
   head: () => ({ meta: [
     { title: "Relatório por cliente — CP TECHNIC Horas" },
@@ -130,6 +131,8 @@ function Relatorio() {
   const navigate = Route.useNavigate();
   const atualizacaoSolicitada = useRef(false);
   const [clienteId, setClienteId] = useState("");
+  const [idsSelecionados, setIdsSelecionados] = useState<Set<string>>(new Set());
+  const selecaoInicializada = useRef("");
   const [tabela, setTabela] = useState<NonNullable<OpcoesTabela["tabela"]>>("auto");
   const [inicio, setInicio] = useState(() => getShortcut("month")[0]);
   const [fim, setFim] = useState(() => getShortcut("month")[1]);
@@ -151,6 +154,8 @@ function Relatorio() {
   const { data: valores = [] } = useQuery({ queryKey: ["valores"], queryFn: fetchValores });
   const { data: pecas = [] } = useQuery({ queryKey: ["pecas"], queryFn: fetchPecas });
   const { data: apontamentoPecas = [] } = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas });
+  const { data: relatoriosComApontamentos = [], isFetched: vinculosCarregados } = useQuery({ queryKey: ["relatorios-apontamentos"], queryFn: fetchRelatoriosComApontamentos, networkMode: "always" });
+  const vinculosRelatorios = useMemo(() => apontamentosEmRelatorios(relatoriosComApontamentos), [relatoriosComApontamentos]);
   const { data: relatorioSalvo } = useQuery({
     queryKey: ["relatorio-completo", search.relatorio],
     queryFn: () => { if (!search.relatorio) throw new Error("Relatório não encontrado"); return fetchRelatorioSalvo(search.relatorio); },
@@ -176,6 +181,21 @@ function Relatorio() {
     setPecasSelecionadas(structuredClone(relatorioEmEdicao.pecas_snapshot));
   }, [relatorioEmEdicao]);
   const invalidPeriod = Boolean(inicio && fim && inicio > fim);
+  const modoApontamentos = !relatorioEmEdicao && typeof search.apontamentos === "string";
+  const apontamentosDaUrl = useMemo(() => {
+    if (typeof search.apontamentos !== "string") return [];
+    const ids = new Set(search.apontamentos.split(",").filter(Boolean));
+    return apontamentosSelecionados(apontamentos, ids);
+  }, [apontamentos, search.apontamentos]);
+  const apontamentosCandidatos = useMemo(() => {
+    if (relatorioEmEdicao) return relatorioEmEdicao.apontamentos_snapshot;
+    if (modoApontamentos) return apontamentosDaUrl;
+    return apontamentosDisponiveis.filter((item) => (clienteId === "all" || item.cliente_id === clienteId) && item.data >= inicio && item.data <= fim);
+  }, [apontamentosDisponiveis, apontamentosDaUrl, clienteId, inicio, fim, modoApontamentos, relatorioEmEdicao]);
+  const filtrados = useMemo(
+    () => relatorioEmEdicao?.apontamentos_snapshot ?? apontamentosSelecionados(apontamentosCandidatos, idsSelecionados),
+    [apontamentosCandidatos, idsSelecionados, relatorioEmEdicao],
+  );
   const atendimentos = useMemo(
     () => groupAtendimentos(
       apontamentosDisponiveis.filter((item) => item.cliente_id === clienteId),
@@ -183,10 +203,24 @@ function Relatorio() {
     ),
     [apontamentosDisponiveis, clienteId, inicio, fim, invalidPeriod],
   );
-  const filtrados = useMemo(
-    () => relatorioEmEdicao?.apontamentos_snapshot ?? apontamentosDisponiveis.filter((item) => (clienteId === "all" || item.cliente_id === clienteId) && item.data >= inicio && item.data <= fim),
-    [apontamentosDisponiveis, clienteId, inicio, fim, relatorioEmEdicao],
-  );
+
+  useEffect(() => {
+    if (relatorioEmEdicao || !apontamentosCarregados || !vinculosCarregados) return;
+    const chave = modoApontamentos ? `url:${search.apontamentos}` : `${clienteId}:${inicio}:${fim}`;
+    if (selecaoInicializada.current === chave) return;
+    selecaoInicializada.current = chave;
+    if (modoApontamentos) {
+      setIdsSelecionados(new Set(apontamentosDaUrl.map((item) => item.id)));
+      const clientesDistintos = new Set(apontamentosDaUrl.map((item) => item.cliente_id));
+      setClienteId(clientesDistintos.size === 1 ? apontamentosDaUrl[0]?.cliente_id ?? "" : apontamentosDaUrl.length ? "all" : "");
+      const periodo = periodoDosApontamentos(apontamentosDaUrl);
+      if (periodo) { setInicio(periodo.inicio); setFim(periodo.fim); }
+      setActivePeriod("custom");
+      return;
+    }
+    setIdsSelecionados(new Set(apontamentosCandidatos.filter((item) => !vinculosRelatorios.has(item.id)).map((item) => item.id)));
+  }, [relatorioEmEdicao, apontamentosCarregados, vinculosCarregados, modoApontamentos, search.apontamentos, clienteId, inicio, fim, apontamentosDaUrl, apontamentosCandidatos, vinculosRelatorios]);
+
   const totais = somarTotais(filtrados);
   const financeiros = useMemo(() => relatorioEmEdicao?.financeiro_snapshot ?? calcularValoresPeriodo(filtrados, valoresDisponiveis, { tabela: tabelaEfetiva }), [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao]);
   const pecasDosApontamentos = useMemo(() => {
@@ -347,6 +381,7 @@ function Relatorio() {
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
+      void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] });
       queryClient.setQueryData(["relatorio-completo", result.record.id], result.record);
       if (relatorioEmEdicao) setPreviaAtualizada(result.record);
       const action = relatorioEmEdicao ? "atualizado" : "salvo";
@@ -425,7 +460,7 @@ function Relatorio() {
       </AlertDialog>
       {clienteId ? <RecebimentosAvulsosSection clienteId={clienteId === "all" ? undefined : clienteId} inicio={inicio} fim={fim} editable={false} /> : null}
       <Section title="Dados do relatório">
-        <FloatingSelect label="Cliente" id="report-client" value={clienteId} disabled={Boolean(relatorioEmEdicao)} onChange={(event) => selectCliente(event.target.value)}>
+        <FloatingSelect label="Cliente" id="report-client" value={clienteId} disabled={Boolean(relatorioEmEdicao) || modoApontamentos} onChange={(event) => selectCliente(event.target.value)}>
             <option value="">Selecione o cliente</option>
             {!relatorioEmEdicao ? <option value="all">Todos os clientes</option> : null}
             {relatorioEmEdicao && !clientes.some((item) => item.id === clienteId) ? <option value={clienteId}>{relatorioEmEdicao.cliente_nome}</option> : null}
@@ -436,7 +471,7 @@ function Relatorio() {
           <option value="padrao">Padrão</option>
           {temTabelaCliente ? <option value="cliente">Especial do cliente</option> : null}
         </FloatingSelect> : null}
-        {clienteId !== "all" && clienteId && atendimentos.length > 0 && (
+        {!modoApontamentos && clienteId !== "all" && clienteId && atendimentos.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-medium text-muted-foreground">Atendimentos recentes</p>
             <div className="divide-y divide-border overflow-hidden rounded-xl border bg-card">
@@ -462,17 +497,45 @@ function Relatorio() {
           </div>
         )}
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-secondary p-1">
-          <Button type="button" variant="ghost" size="sm" className={activePeriod === "week" ? "bg-card" : ""} aria-pressed={activePeriod === "week"} onClick={() => shortcut("week")}>Esta semana</Button>
-          <Button type="button" variant="ghost" size="sm" className={activePeriod === "lastWeek" ? "bg-card" : ""} aria-pressed={activePeriod === "lastWeek"} onClick={() => shortcut("lastWeek")}>Semana passada</Button>
-          <Button type="button" variant="ghost" size="sm" className={activePeriod === "month" ? "bg-card" : ""} aria-pressed={activePeriod === "month"} onClick={() => shortcut("month")}>Este mês</Button>
-          <Button type="button" variant="ghost" size="sm" className={activePeriod === "custom" ? "bg-card" : ""} aria-pressed={activePeriod === "custom"} onClick={() => { setActivePeriod("custom"); document.getElementById("report-start")?.focus(); }}>Personalizado</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={modoApontamentos} className={activePeriod === "week" ? "bg-card" : ""} aria-pressed={activePeriod === "week"} onClick={() => shortcut("week")}>Esta semana</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={modoApontamentos} className={activePeriod === "lastWeek" ? "bg-card" : ""} aria-pressed={activePeriod === "lastWeek"} onClick={() => shortcut("lastWeek")}>Semana passada</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={modoApontamentos} className={activePeriod === "month" ? "bg-card" : ""} aria-pressed={activePeriod === "month"} onClick={() => shortcut("month")}>Este mês</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={modoApontamentos} className={activePeriod === "custom" ? "bg-card" : ""} aria-pressed={activePeriod === "custom"} onClick={() => { setActivePeriod("custom"); document.getElementById("report-start")?.focus(); }}>Personalizado</Button>
         </div>
-        <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
-          <div className="min-w-0 w-full"><FloatingInput className="min-w-0 w-full max-w-full" id="report-start" label="De" type="date" value={inicio} onChange={(event) => { setInicio(event.target.value); setActivePeriod("custom"); }} /></div>
-          <div className="min-w-0 w-full"><FloatingInput className="min-w-0 w-full max-w-full" id="report-end" label="Até" type="date" value={fim} onChange={(event) => { setFim(event.target.value); setActivePeriod("custom"); }} /></div>
+        <div className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-[repeat(2,minmax(0,1fr))]">
+          <div className="w-full min-w-0 max-w-full"><FloatingInput disabled={modoApontamentos} className="w-full min-w-0 max-w-full appearance-none" id="report-start" label="De" type="date" value={inicio} onChange={(event) => { setInicio(event.target.value); setActivePeriod("custom"); }} /></div>
+          <div className="w-full min-w-0 max-w-full"><FloatingInput disabled={modoApontamentos} className="w-full min-w-0 max-w-full appearance-none" id="report-end" label="Até" type="date" value={fim} onChange={(event) => { setFim(event.target.value); setActivePeriod("custom"); }} /></div>
         </div>
         {invalidPeriod && <p className="text-sm font-medium text-destructive">A data “De” deve ser anterior ou igual à data “Até”.</p>}
         <p className="text-xs text-muted-foreground">{filtrados.length} apontamento(s) · {formatMinutes(totais.trabalho)} trabalho · {formatMinutes(totais.viagem)} viagem · {totais.km} km</p>
+        {!relatorioEmEdicao && clienteId && apontamentosCandidatos.length > 0 ? <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => setIdsSelecionados(new Set(apontamentosCandidatos.map((item) => item.id)))}>Marcar todos</Button>
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => setIdsSelecionados(new Set())}>Desmarcar</Button>
+          </div>
+          <ul className="divide-y divide-border rounded-xl border border-border bg-card px-3">
+            {apontamentosCandidatos.map((apontamento) => {
+              const total = calcularTotais(apontamento);
+              const marcado = idsSelecionados.has(apontamento.id);
+              const vinculo = vinculosRelatorios.get(apontamento.id);
+              return <li key={apontamento.id}>
+                <label className="flex min-h-16 cursor-pointer items-center gap-3 py-3">
+                  <input type="checkbox" checked={marcado} onChange={() => setIdsSelecionados((atual) => {
+                    const proximo = new Set(atual);
+                    if (proximo.has(apontamento.id)) proximo.delete(apontamento.id);
+                    else proximo.add(apontamento.id);
+                    return proximo;
+                  })} className="h-5 w-5 shrink-0 accent-primary" aria-label={`${marcado ? "Desmarcar" : "Marcar"} apontamento de ${formatDateBR(apontamento.data)}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{formatDateBR(apontamento.data)}</span>
+                    <span className="block text-xs text-muted-foreground">{apontamento.trabalho_inicio && apontamento.trabalho_fim ? `${normalizeTime(apontamento.trabalho_inicio)} – ${normalizeTime(apontamento.trabalho_fim)}` : "Sem horário"} · {formatMinutes(total.trabalho)} · {total.km} km</span>
+                    {vinculo ? <span className="mt-1 block text-xs font-medium text-primary">No relatório {vinculo.numero_relatorio}</span> : null}
+                  </span>
+                </label>
+              </li>;
+            })}
+          </ul>
+        </div> : null}
         {relatorioEmEdicao ? <ul className="divide-y divide-border">
           {filtrados.map((snapshot) => {
             const atual = apontamentos.find((item) => item.id === snapshot.id);

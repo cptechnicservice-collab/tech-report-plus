@@ -164,6 +164,56 @@ export function saldoRelatorio(relatorio: Pick<RelatorioSalvo, "total_geral" | "
   return Math.max(0, relatorio.total_geral - (relatorio.valor_recebido ?? 0));
 }
 
+export type RelatorioComApontamentos = Pick<RelatorioSalvo, "id" | "numero_relatorio" | "status_relatorio"> & {
+  apontamentos_snapshot: Array<Pick<ApontamentoComCliente, "id">>;
+};
+
+/** Confirmed reports own the displayed link; unconfirmed quotes never block a new report. */
+export function apontamentosEmRelatorios(relatorios: RelatorioComApontamentos[]) {
+  const vinculos = new Map<string, { relatorioId: string; numero_relatorio: string }>();
+  for (const relatorio of relatorios) {
+    if (relatorio.status_relatorio === "orcamento_nao_confirmado") continue;
+    for (const apontamento of relatorio.apontamentos_snapshot ?? []) {
+      if (apontamento.id && !vinculos.has(apontamento.id)) {
+        vinculos.set(apontamento.id, { relatorioId: relatorio.id, numero_relatorio: relatorio.numero_relatorio });
+      }
+    }
+  }
+  return vinculos;
+}
+
+export function podeSelecionarApontamento(
+  selecionados: Array<Pick<ApontamentoComCliente, "cliente_id">>,
+  candidato: Pick<ApontamentoComCliente, "cliente_id">,
+) {
+  return selecionados.length === 0 || selecionados[0]?.cliente_id === candidato.cliente_id;
+}
+
+export function periodoDosApontamentos(apontamentos: Array<Pick<ApontamentoComCliente, "data">>) {
+  if (apontamentos.length === 0) return null;
+  const datas = apontamentos.map((item) => item.data).sort();
+  return { inicio: datas[0]!, fim: datas.at(-1)! };
+}
+
+export function apontamentosSelecionados<T extends Pick<ApontamentoComCliente, "id">>(apontamentos: T[], ids: ReadonlySet<string>) {
+  return apontamentos.filter((item) => ids.has(item.id));
+}
+
+/** Loads only report identity and appointment snapshots, with the complete offline cache as fallback. */
+export async function fetchRelatoriosComApontamentos(): Promise<RelatorioComApontamentos[]> {
+  try {
+    return await fetchAllPages(() => supabase
+      .from("relatorios_salvos")
+      .select("id,numero_relatorio,status_relatorio,apontamentos_snapshot")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })) as unknown as RelatorioComApontamentos[];
+  } catch (error) {
+    const cached = await readCached<RelatorioSalvo[]>(offlineCacheKeys.relatorios);
+    if (cached) return cached.filter((item) => Array.isArray(item.apontamentos_snapshot));
+    throw error;
+  }
+}
+
 export type EtapaRelatorio = "orcamento" | "enviar" | "aguardando" | "atrasado" | "pago";
 
 const dataCurta = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
