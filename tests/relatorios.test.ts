@@ -86,7 +86,8 @@ describe("Edição de apontamento pelo relatório", () => {
   test.each([
     { trabalho_fim: "10:00" }, { data: "2026-12-02" }, { km_total: 200 },
     { observacoes: "Problema na máquina" }, { diaria_tipo: "inteira" },
-    { usar_valores_cliente: true }, { pedagio: 25 },
+    { usar_valores_cliente: true }, { pedagio: 25 }, { cliente_final: "Cliente no Panamá" },
+    { diaria_moeda: "USD", diaria_valor_usd: 45 },
   ])("identifica mudança nos dados editáveis: %j", (mudanca) => {
     expect(apontamentoAlterado(dia(), { ...dia(), ...mudanca })).toBe(true);
   });
@@ -103,6 +104,24 @@ describe("Edição de apontamento pelo relatório", () => {
 });
 
 describe("Reconstrução explícita do relatório", () => {
+  test("preserva a cotação e detalha a conversão ao atualizar apontamentos", () => {
+    const item = { ...dia(), diaria_tipo: "meia", diaria_moeda: "USD" as const, diaria_valor_usd: 45 };
+    const original = { ...salvo(), apontamentos_snapshot: [item], cotacao_usd: 5.5, cotacao_data: "2026-12-01" };
+    const result = reconstruirRelatorio(original, [{ ...item, trabalho_fim: "10:00" }], [tarifa]);
+    expect(result.cotacao_usd).toBe(5.5);
+    expect(result.cotacao_data).toBe("2026-12-01");
+    expect(result.financeiro_snapshot.diariasUsd).toEqual([{ data: "2026-12-01", tipo: "meia", valor_usd: 45, cotacao_usd: 5.5, valor_brl: 247.5 }]);
+    expect(result.financeiro_snapshot.valorTrabalho).toBe(200);
+  });
+  test("relatório antigo sem os campos novos mantém o mesmo total", () => {
+    const original = salvo();
+    delete original.cotacao_usd;
+    delete original.cotacao_data;
+    const result = reconstruirRelatorio(original, [dia()], [tarifa]);
+    expect(result.total_geral).toBe(original.total_geral);
+    expect(result.total_servicos).toBe(original.total_servicos);
+    expect(result.financeiro_snapshot.valorDiarias).toBe(original.financeiro_snapshot.valorDiarias);
+  });
   test("preserva identidade, pagamento, observação, despesas, desconto e origem", () => {
     const original = salvo();
     const copia = structuredClone(original);

@@ -16,6 +16,14 @@ export type ValorVigencia = {
   tabela_usada?: "auto" | "padrao" | "cliente";
 };
 
+export type DiariaUsdDetalhe = {
+  data: string;
+  tipo: string;
+  valor_usd: number;
+  cotacao_usd: number;
+  valor_brl: number;
+};
+
 export type TotaisFinanceiros = {
   horasTrabalhadas: number;
   horasViagem: number;
@@ -33,10 +41,21 @@ export type TotaisFinanceiros = {
   pedagios: number;
   outrasDespesas: number;
   totalGeral: number;
+  diariasUsd?: DiariaUsdDetalhe[];
 };
 
 export const formatCurrency = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+
+export const formatUsd = (value: number) =>
+  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+
+export const formatCotacaoUsd = (value: number) =>
+  new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(value);
+
+export function rotuloDiariaTipo(tipo: string): string {
+  return tipo === "inteira" ? "Diária inteira" : tipo === "meia" ? "Meia diária" : tipo === "janta" ? "Janta" : tipo;
+}
 
 export const formatDecimalHours = (minutes: number) =>
   new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(minutes / 60);
@@ -48,7 +67,24 @@ export function valorVigente(data: string, valores: ValorVigencia[], clienteId?:
     ?? vigentes.find((valor) => valor.cliente_id == null) ?? null;
 }
 
-export type OpcoesTabela = { tabela?: "auto" | "padrao" | "cliente" };
+export type OpcoesTabela = {
+  tabela?: "auto" | "padrao" | "cliente";
+  cotacaoUsd?: number | null;
+  cotacaoData?: string | null;
+};
+
+export function temDiariaUsd(apontamentos: Array<Partial<Apontamento>>): boolean {
+  return apontamentos.some((item) => item.diaria_moeda === "USD" && Boolean(item.diaria_tipo) && item.diaria_tipo !== "nenhuma");
+}
+
+export function cotacaoDiariasUsdValida(
+  apontamentos: Array<Partial<Apontamento>>,
+  cotacaoUsd?: number | null,
+  cotacaoData?: string | null,
+): boolean {
+  if (!temDiariaUsd(apontamentos)) return true;
+  return Number.isFinite(cotacaoUsd) && (cotacaoUsd ?? 0) > 0 && Boolean(cotacaoData && /^\d{4}-\d{2}-\d{2}$/.test(cotacaoData));
+}
 
 function clienteDaTabela(apontamento: Partial<Apontamento>, opts?: OpcoesTabela) {
   return opts?.tabela === "cliente" || (opts?.tabela !== "padrao" && apontamento.usar_valores_cliente)
@@ -108,13 +144,28 @@ export function calcularValoresPeriodo(
     const quantidades = calcularTotais(apontamento);
     const tarifa = valorVigente(apontamento.data ?? "", valores, clienteDaTabela(apontamento, opts));
     const diariaTipo = apontamento.diaria_tipo ?? "nenhuma";
-    const valorDiaria = diariaTipo === "inteira"
-      ? (tarifa?.valor_diaria_inteira ?? 0)
-      : diariaTipo === "meia"
-        ? (tarifa?.valor_meia_diaria ?? 0)
-        : diariaTipo === "janta"
-          ? Math.max(0, (tarifa?.valor_diaria_inteira ?? 0) - (tarifa?.valor_meia_diaria ?? 0))
-          : 0;
+    const diariaEmUsd = diariaTipo !== "nenhuma" && apontamento.diaria_moeda === "USD";
+    const cotacaoUsd = Number.isFinite(opts?.cotacaoUsd) && (opts?.cotacaoUsd ?? 0) > 0 ? opts!.cotacaoUsd! : 0;
+    const valorDiariaUsd = Number.isFinite(apontamento.diaria_valor_usd) && (apontamento.diaria_valor_usd ?? 0) > 0 ? apontamento.diaria_valor_usd! : 0;
+    const valorDiaria = diariaEmUsd
+      ? valorDiariaUsd * cotacaoUsd
+      : diariaTipo === "inteira"
+        ? (tarifa?.valor_diaria_inteira ?? 0)
+        : diariaTipo === "meia"
+          ? (tarifa?.valor_meia_diaria ?? 0)
+          : diariaTipo === "janta"
+            ? Math.max(0, (tarifa?.valor_diaria_inteira ?? 0) - (tarifa?.valor_meia_diaria ?? 0))
+            : 0;
+    if (diariaEmUsd) {
+      acc.diariasUsd = acc.diariasUsd ?? [];
+      acc.diariasUsd.push({
+        data: apontamento.data ?? "",
+        tipo: diariaTipo,
+        valor_usd: valorDiariaUsd,
+        cotacao_usd: cotacaoUsd,
+        valor_brl: valorDiaria,
+      });
+    }
 
     acc.horasTrabalhadas += quantidades.trabalho;
     acc.horasViagem += quantidades.viagem;
@@ -149,6 +200,7 @@ export function calcularValoresPeriodo(
     pedagios: 0,
     outrasDespesas: 0,
     totalGeral: 0,
+    diariasUsd: [],
   });
 
   total.totalGeral = total.valorTrabalho + total.valorViagem + total.valorKm +

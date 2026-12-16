@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { calcularValorApontamento, calcularValoresPeriodo, linhasRefeicoes, valorVigente, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, valorVigente, type ValorVigencia } from "@/lib/financeiro";
 import { calcularTotaisOrcamento } from "@/lib/orcamentos";
 import { selecionarRefeicao } from "@/lib/refeicoes";
 
@@ -105,6 +105,33 @@ describe("Tarifas e totais financeiros", () => {
     expect(result.outrasDespesas).toBe(5);
     expect(result.totalGeral).toBe(15);
     expect(calcularValoresPeriodo([{ pedagio: -2 }], []).totalGeral).toBe(-2);
+  });
+});
+
+describe("Diárias em dólar", () => {
+  const itens = [
+    { data: "2026-02-01", trabalho_inicio: "08:00", trabalho_fim: "09:00", diaria_tipo: "inteira" },
+    { data: "2026-02-02", trabalho_inicio: "08:00", trabalho_fim: "09:00", diaria_tipo: "meia", diaria_moeda: "USD" as const, diaria_valor_usd: 45 },
+  ];
+
+  test("cálculo misto mantém horas em R$ e converte somente a diária USD", () => {
+    const total = calcularValoresPeriodo(itens, [tarifa("2026-01-01", 100)], { cotacaoUsd: 5.4321, cotacaoData: "2026-02-02" });
+    expect(total.horasTrabalhadas).toBe(120);
+    expect(total.valorTrabalho).toBe(200);
+    expect(total.valorDiariasInteiras).toBe(100);
+    expect(total.valorMeiasDiarias).toBeCloseTo(244.4445);
+    expect(total.totalGeral).toBeCloseTo(544.4445);
+    expect(total.diariasUsd).toEqual([{ data: "2026-02-02", tipo: "meia", valor_usd: 45, cotacao_usd: 5.4321, valor_brl: 244.4445 }]);
+    expect(formatUsd(45).replace(/\s/g, " ")).toBe("US$ 45,00");
+    expect(formatCotacaoUsd(5.4321)).toBe("5,4321");
+  });
+
+  test("ausência de cotação bloqueia o salvamento somente quando há diária USD", () => {
+    expect(cotacaoDiariasUsdValida(itens, null, null)).toBe(false);
+    expect(cotacaoDiariasUsdValida(itens, 5.4321, "")).toBe(false);
+    expect(cotacaoDiariasUsdValida(itens, 0, "2026-02-02")).toBe(false);
+    expect(cotacaoDiariasUsdValida(itens, 5.4321, "2026-02-02")).toBe(true);
+    expect(cotacaoDiariasUsdValida([itens[0]!], null, null)).toBe(true);
   });
 });
 

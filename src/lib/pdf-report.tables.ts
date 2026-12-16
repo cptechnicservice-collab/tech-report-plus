@@ -50,6 +50,13 @@ const colors = reportColors;
       if (data.section === "head" && data.column.index >= 5) data.cell.styles.halign = "right";
       if (data.section === "foot" && data.column.index >= 5) data.cell.styles.halign = "right";
       if (data.section === "body" && data.row.index % 2 === 1) data.cell.styles.fillColor = colors.zebra;
+      if (data.section === "body" && data.column.index === 0) {
+        const item = sortedEntries[data.row.index];
+        if (item?.cliente_final) {
+          const lines = doc.splitTextToSize(`→ ${item.cliente_final}`, 20) as string[];
+          data.cell.styles.minCellHeight = 9 + lines.length * 3;
+        }
+      }
     },
     didDrawCell: (data) => {
       if (data.column.index === 5) {
@@ -63,7 +70,8 @@ const colors = reportColors;
         const parsed = new Date(`${item.data}T12:00:00`);
         const date = `${String(parsed.getDate()).padStart(2, "0")}/${String(parsed.getMonth() + 1).padStart(2, "0")}`;
         const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(parsed).replace(".", "").toLowerCase();
-        const baseline = data.cell.y + data.cell.height / 2 + 1;
+        const clienteFinalLines = item.cliente_final ? doc.splitTextToSize(`→ ${item.cliente_final}`, 20) as string[] : [];
+        const baseline = clienteFinalLines.length > 0 ? data.cell.y + 5 : data.cell.y + data.cell.height / 2 + 1;
         doc.setFont("helvetica", "bold");
         doc.setFontSize(7.5);
         doc.setTextColor(...colors.petroleum);
@@ -72,6 +80,10 @@ const colors = reportColors;
         doc.setFont("helvetica", "normal");
         doc.setTextColor(...colors.gray);
         doc.text(weekday, data.cell.x + 2.6 + dateWidth, baseline);
+        if (clienteFinalLines.length > 0) {
+          doc.setFontSize(6);
+          doc.text(clienteFinalLines, data.cell.x + 1.6, baseline + 4);
+        }
       }
     },
   });

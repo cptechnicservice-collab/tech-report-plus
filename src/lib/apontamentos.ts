@@ -30,6 +30,7 @@ export type Apontamento = {
   usar_valores_cliente?: boolean;
   data: string;
   cliente_id: string;
+  cliente_final?: string | null;
   maquina_servico: string | null;
   viagem_ida_saida: string | null;
   viagem_ida_chegada: string | null;
@@ -46,6 +47,8 @@ export type Apontamento = {
   km_volta: number | null;
   observacoes: string | null;
   diaria_tipo: string;
+  diaria_moeda?: string | null;
+  diaria_valor_usd?: number | null;
   pedagio: number | null;
   outras_despesas: number | null;
   outras_despesas_descricao: string | null;

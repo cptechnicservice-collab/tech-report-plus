@@ -70,7 +70,7 @@ export async function saveApontamentoOffline(payload: ApontamentoWrite) {
     `${b.data}${b.created_at}`.localeCompare(`${a.data}${a.created_at}`),
   );
 
-  const dbPayload: TablesInsert<"apontamentos"> = { ...payload };
+  const dbPayload: TablesInsert<"apontamentos"> = { ...payload, diaria_moeda: payload.diaria_moeda ?? "BRL" };
   if (!isOffline()) {
     try {
       const { error } = await supabase
@@ -603,6 +603,8 @@ function relatorioPayload(
     valores_snapshot: payload.valores_snapshot as unknown as NonNullable<Json>,
     pecas_snapshot: payload.pecas_snapshot as unknown as NonNullable<Json>,
     financeiro_snapshot: payload.financeiro_snapshot as unknown as NonNullable<Json>,
+    cotacao_usd: payload.cotacao_usd ?? null,
+    cotacao_data: payload.cotacao_data ?? null,
     observacao_relatorio: payload.observacao_relatorio ?? "",
     despesas_snapshot: (payload.despesas_snapshot ?? []) as unknown as NonNullable<Json>,
     total_despesas: payload.total_despesas ?? 0,
@@ -636,6 +638,8 @@ export async function saveRelatorioOffline(payload: RelatorioWrite) {
     despesas_snapshot: payload.despesas_snapshot ?? [],
     total_despesas: payload.total_despesas ?? 0,
     desconto: payload.desconto ?? 0,
+    cotacao_usd: payload.cotacao_usd ?? null,
+    cotacao_data: payload.cotacao_data ?? null,
     created_at: payload.created_at ?? now,
     updated_at: now,
     user_id: userId,

@@ -253,6 +253,13 @@
       "when": 1797201677369,
       "tag": "0035_arquivos_legado_validar_parametros",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797444751086,
+      "tag": "0036_cliente_final_e_diaria_dolar",
+      "breakpoints": true
     }
   ]
 }

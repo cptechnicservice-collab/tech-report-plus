@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatDateBR, formatMinutes, normalizeTime, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
 import { apontamentoAlterado } from "@/components/ApontamentoForm";
-import { calcularValoresPeriodo, formatCurrency, formatDecimalHours, type OpcoesTabela } from "@/lib/financeiro";
+import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, rotuloDiariaTipo, temDiariaUsd, type OpcoesTabela } from "@/lib/financeiro";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
@@ -136,6 +136,8 @@ function Relatorio() {
   const [tabela, setTabela] = useState<NonNullable<OpcoesTabela["tabela"]>>("auto");
   const [inicio, setInicio] = useState(() => getShortcut("month")[0]);
   const [fim, setFim] = useState(() => getShortcut("month")[1]);
+  const [cotacaoUsd, setCotacaoUsd] = useState("");
+  const [cotacaoData, setCotacaoData] = useState(() => todayISO());
   const [activePeriod, setActivePeriod] = useState<PeriodKind>("month");
   const [generating, setGenerating] = useState(false);
   const [pecaId, setPecaId] = useState("");
@@ -178,6 +180,8 @@ function Relatorio() {
     setFim(relatorioEmEdicao.fim);
     setActivePeriod("custom");
     setTabela(relatorioEmEdicao.valores_snapshot.find((valor) => valor.tabela_usada)?.tabela_usada ?? "auto");
+    setCotacaoUsd(relatorioEmEdicao.cotacao_usd != null ? String(relatorioEmEdicao.cotacao_usd).replace(".", ",") : "");
+    setCotacaoData(relatorioEmEdicao.cotacao_data ?? todayISO());
     setPecasSelecionadas(structuredClone(relatorioEmEdicao.pecas_snapshot));
   }, [relatorioEmEdicao]);
   const invalidPeriod = Boolean(inicio && fim && inicio > fim);
@@ -222,7 +226,13 @@ function Relatorio() {
   }, [relatorioEmEdicao, apontamentosCarregados, vinculosCarregados, modoApontamentos, search.apontamentos, clienteId, inicio, fim, apontamentosDaUrl, apontamentosCandidatos, vinculosRelatorios]);
 
   const totais = somarTotais(filtrados);
-  const financeiros = useMemo(() => relatorioEmEdicao?.financeiro_snapshot ?? calcularValoresPeriodo(filtrados, valoresDisponiveis, { tabela: tabelaEfetiva }), [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao]);
+  const cotacaoUsdNumero = cotacaoUsd && /^\d*[,.]?\d{0,4}$/.test(cotacaoUsd) && /\d/.test(cotacaoUsd) ? Number(cotacaoUsd.replace(",", ".")) : null;
+  const temDiariaDolar = temDiariaUsd(filtrados);
+  const cotacaoValida = cotacaoDiariasUsdValida(filtrados, cotacaoUsdNumero, cotacaoData);
+  const financeiros = useMemo(() => relatorioEmEdicao && !temDiariaDolar
+    ? relatorioEmEdicao.financeiro_snapshot
+    : calcularValoresPeriodo(filtrados, valoresDisponiveis, { tabela: tabelaEfetiva, cotacaoUsd: cotacaoUsdNumero, cotacaoData }),
+  [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao, temDiariaDolar, cotacaoUsdNumero, cotacaoData]);
   const pecasDosApontamentos = useMemo(() => {
     if (relatorioEmEdicao) return [];
     const ids = new Set(filtrados.map((item) => item.id));
@@ -254,6 +264,9 @@ function Relatorio() {
   const totalDespesasSalvas = relatorioEmEdicao?.total_despesas ?? 0;
   const descontoSalvo = relatorioEmEdicao?.desconto ?? 0;
   const totalRelatorio = Math.max(0, financeiros.totalGeral + totalPecas + totalDespesasSalvas - descontoSalvo);
+  const diariasUsd = financeiros.diariasUsd ?? [];
+  const totalDiariasUsd = diariasUsd.reduce((total, linha) => total + linha.valor_usd, 0);
+  const totalDiariasBrl = diariasUsd.reduce((total, linha) => total + linha.valor_brl, 0);
 
   const pecasValidas = pecasSelecionadas.every((item) => typeof item.quantidade === "number" && item.quantidade > 0);
   const prepararAtualizacao = useCallback(async (automatico = false) => {
@@ -269,6 +282,7 @@ function Relatorio() {
       const depois = reconstruirRelatorio(antes, atuais, tarifas, {
         inicio, fim, usarValoresAtuais: !automatico && usarValoresAtuais, tabela: tabelaEfetiva,
         incluirPecas: !automatico && incluirPecas, apontamentoPecas: partes,
+        cotacaoUsd: cotacaoUsdNumero, cotacaoData,
       });
       if (automatico && antes.apontamentos_snapshot.length === depois.apontamentos_snapshot.length && antes.apontamentos_snapshot.every((snapshot) => {
         const atual = depois.apontamentos_snapshot.find((item) => item.id === snapshot.id);
@@ -287,7 +301,7 @@ function Relatorio() {
     } finally {
       setAtualizando(false);
     }
-  }, [relatorioEmEdicao, inicio, fim, invalidPeriod, pecasValidas, queryClient, usarValoresAtuais, valores, incluirPecas, pecasCombinadas, totalPecas, totalRelatorio, tabelaEfetiva]);
+  }, [relatorioEmEdicao, inicio, fim, invalidPeriod, pecasValidas, queryClient, usarValoresAtuais, valores, incluirPecas, pecasCombinadas, totalPecas, totalRelatorio, tabelaEfetiva, cotacaoUsdNumero, cotacaoData]);
 
   useEffect(() => {
     if (search.atualizar !== 1) { atualizacaoSolicitada.current = false; return; }
@@ -343,14 +357,15 @@ function Relatorio() {
     const items = filtrados.filter((item) => item.cliente_id === cliente.id);
     const itemIds = new Set(items.map((item) => item.id));
     const totalParts = apontamentoPecas.filter((part) => itemIds.has(part.apontamento_id)).reduce((sum, part) => sum + part.valor_unitario * part.quantidade, 0);
-    return { cliente, items, financeiro: calcularValoresPeriodo(items, valoresDisponiveis, { tabela: tabelaEfetiva }), totalParts };
-  }).filter((entry) => entry.items.length > 0), [apontamentoPecas, clientes, filtrados, valoresDisponiveis, tabelaEfetiva]);
+    return { cliente, items, financeiro: calcularValoresPeriodo(items, valoresDisponiveis, { tabela: tabelaEfetiva, cotacaoUsd: cotacaoUsdNumero, cotacaoData }), totalParts };
+  }).filter((entry) => entry.items.length > 0), [apontamentoPecas, clientes, filtrados, valoresDisponiveis, tabelaEfetiva, cotacaoUsdNumero, cotacaoData]);
 
   const save = useMutation({
     mutationFn: async () => {
       const cliente = relatorioEmEdicao?.cliente_snapshot ?? clientes.find((item) => item.id === clienteId);
       if (!cliente || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0) throw new Error("Selecione um cliente com apontamentos no período.");
       if (!pecasValidas) throw new Error("Informe uma quantidade maior que zero para cada peça.");
+      if (!cotacaoValida) throw new Error("Informe a cotação do dólar e a data da cotação.");
       const report = {
         ...(relatorioEmEdicao ?? {}),
         id: relatorioEmEdicao?.id ?? draftReportId.current,
@@ -367,6 +382,8 @@ function Relatorio() {
         valores_snapshot: structuredClone(valoresParaSalvar),
         pecas_snapshot: structuredClone(pecasParaSalvar()),
         financeiro_snapshot: structuredClone(financeiros),
+        cotacao_usd: temDiariaDolar ? cotacaoUsdNumero : null,
+        cotacao_data: temDiariaDolar ? cotacaoData : null,
         observacao_relatorio: relatorioEmEdicao?.observacao_relatorio ?? "",
         despesas_snapshot: relatorioEmEdicao?.despesas_snapshot ?? [],
         total_despesas: relatorioEmEdicao?.total_despesas ?? 0,
@@ -397,6 +414,10 @@ function Relatorio() {
       toast.warning("Nenhum apontamento no período selecionado");
       return;
     }
+    if (!cotacaoValida) {
+      toast.warning("Informe a cotação do dólar e a data da cotação");
+      return;
+    }
     setGenerating(true);
     try {
       if (!pecasValidas) {
@@ -415,6 +436,7 @@ function Relatorio() {
         relatorioEmEdicao?.despesas_snapshot ?? [],
         relatorioEmEdicao?.numero_relatorio ?? numeroRelatorio(draftReportId.current),
         descontoSalvo,
+        { cotacaoUsd: cotacaoUsdNumero, cotacaoData },
       );
     } catch (error) {
       toast.error(error instanceof Error ? `Não foi possível gerar o PDF: ${error.message}` : "Não foi possível gerar o PDF");
@@ -528,6 +550,7 @@ function Relatorio() {
                   })} className="h-5 w-5 shrink-0 accent-primary" aria-label={`${marcado ? "Desmarcar" : "Marcar"} apontamento de ${formatDateBR(apontamento.data)}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{formatDateBR(apontamento.data)}</span>
+                    {apontamento.cliente_final ? <span className="block text-xs text-muted-foreground">→ {apontamento.cliente_final}</span> : null}
                     <span className="block text-xs text-muted-foreground">{apontamento.trabalho_inicio && apontamento.trabalho_fim ? `${normalizeTime(apontamento.trabalho_inicio)} – ${normalizeTime(apontamento.trabalho_fim)}` : "Sem horário"} · {formatMinutes(total.trabalho)} · {total.km} km</span>
                     {vinculo ? <span className="mt-1 block text-xs font-medium text-primary">No relatório {vinculo.numero_relatorio}</span> : null}
                   </span>
@@ -544,12 +567,31 @@ function Relatorio() {
             return <li key={snapshot.id}><Link to="/apontamento/$id" params={{ id: atual.id }} search={{ retorno: relatorioEmEdicao.id }} className="flex min-h-11 items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{formatDateBR(atual.data)} {apontamentoAlterado(snapshot, atual) ? <span className="ml-1 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">alterado</span> : null}</p>
+                {(atual.cliente_final ?? snapshot.cliente_final) ? <p className="text-xs text-muted-foreground">→ {atual.cliente_final ?? snapshot.cliente_final}</p> : null}
                 <p className="text-xs text-muted-foreground">{atual.trabalho_inicio && atual.trabalho_fim ? `${normalizeTime(atual.trabalho_inicio)} – ${normalizeTime(atual.trabalho_fim)}` : "Sem horário de trabalho"} · {formatMinutes(total.trabalho)} trabalho · {formatMinutes(total.viagem)} viagem · {total.km} km</p>
               </div><ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
             </Link></li>;
           })}
         </ul> : null}
       </Section>
+      {temDiariaDolar ? <Section title="Cotação do dólar" hint="obrigatória">
+        <div className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+          <FloatingInput id="cotacao-usd" label="US$ 1 = R$" inputMode="decimal" value={cotacaoUsd} onChange={(event) => { if (/^\d*[,.]?\d{0,4}$/.test(event.target.value)) setCotacaoUsd(event.target.value); }} />
+          <FloatingInput id="cotacao-data" label="Data da cotação" type="date" value={cotacaoData} onChange={(event) => setCotacaoData(event.target.value)} />
+        </div>
+        {!cotacaoValida ? <p className="text-sm font-medium text-destructive">Informe uma cotação maior que zero e sua data para salvar ou gerar o PDF.</p> : null}
+        <div className="space-y-2 rounded-xl bg-secondary p-3">
+          <p className="text-sm font-semibold">Conversão de diárias em dólar</p>
+          <ul className="divide-y divide-border">
+            {diariasUsd.map((linha, index) => <li key={`${linha.data}-${linha.tipo}-${index}`} className="py-2 text-sm first:pt-0 last:pb-0">
+              <div className="flex items-center justify-between gap-3"><span>{formatDateBR(linha.data)} · {rotuloDiariaTipo(linha.tipo)}</span><strong className="shrink-0 tabular-nums">{formatCurrency(linha.valor_brl)}</strong></div>
+              <p className="text-xs text-muted-foreground tabular-nums">{formatUsd(linha.valor_usd)} × {formatCotacaoUsd(linha.cotacao_usd)}</p>
+            </li>)}
+          </ul>
+          <p className="border-t border-border pt-2 text-sm font-semibold tabular-nums">Total {formatUsd(totalDiariasUsd)} × {formatCotacaoUsd(cotacaoUsdNumero ?? 0)} = {formatCurrency(totalDiariasBrl)}</p>
+          {cotacaoValida ? <p className="text-xs text-muted-foreground">Cotação utilizada: US$ 1,00 = R$ {formatCotacaoUsd(cotacaoUsdNumero ?? 0)} em {formatDateBR(cotacaoData)}</p> : null}
+        </div>
+      </Section> : null}
       {clienteId === "all" ? (
         <Section title="Resumo por cliente" hint={`${porCliente.length} cliente(s)`}>
           {porCliente.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum apontamento no período.</p> : <ul className="divide-y divide-border">{porCliente.map(({ cliente, items, financeiro, totalParts }) => <li key={cliente.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{cliente.nome}</p><p className="text-xs text-muted-foreground">{items.length} apontamento(s){totalParts > 0 ? ` · Peças ${formatCurrency(totalParts)}` : ""}</p></div><p className="shrink-0 font-semibold tabular-nums">{formatCurrency(financeiro.totalGeral + totalParts)}</p></li>)}</ul>}
@@ -609,13 +651,13 @@ function Relatorio() {
         </dl>
       </Section>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0 || !pecasValidas || save.isPending} onClick={() => {
+        <Button variant="outline" className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0 || !pecasValidas || !cotacaoValida || save.isPending} onClick={() => {
           if ((relatorioEmEdicao?.valor_recebido ?? 0) > totalRelatorio) setAvisoRecebido(true);
           else save.mutate();
         }}>
           <Save className="mr-2 h-5 w-5" /> {save.isPending ? "Salvando..." : relatorioEmEdicao ? "Atualizar" : "Salvar relatório"}
         </Button>
-        <Button className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || generating} onClick={() => void generate()}>
+        <Button className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || !cotacaoValida || generating} onClick={() => void generate()}>
           <FileText className="mr-2 h-5 w-5" /> {generating ? "Gerando..." : "Gerar PDF"}
         </Button>
       </div>

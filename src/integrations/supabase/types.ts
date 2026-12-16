@@ -128,10 +128,13 @@ export type Database = {
       }
       apontamentos: {
         Row: {
+          cliente_final: string | null
           cliente_id: string
           created_at: string
           data: string
+          diaria_moeda: string
           diaria_tipo: string
+          diaria_valor_usd: number | null
           external_row_id: string | null
           id: string
           intervalo_fim: string | null
@@ -160,10 +163,13 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cliente_final?: string | null
           cliente_id: string
           created_at?: string
           data: string
+          diaria_moeda?: string
           diaria_tipo?: string
+          diaria_valor_usd?: number | null
           external_row_id?: string | null
           id?: string
           intervalo_fim?: string | null
@@ -191,10 +197,13 @@ export type Database = {
           viagem_volta_saida?: string | null
         }
         Update: {
+          cliente_final?: string | null
           cliente_id?: string
           created_at?: string
           data?: string
+          diaria_moeda?: string
           diaria_tipo?: string
+          diaria_valor_usd?: number | null
           external_row_id?: string | null
           id?: string
           intervalo_fim?: string | null
@@ -720,6 +729,8 @@ export type Database = {
           cliente_id: string | null
           cliente_nome: string
           cliente_snapshot: NonNullable<Json>
+          cotacao_data: string | null
+          cotacao_usd: number | null
           created_at: string
           data_pagamento_prevista: string | null
           data_recebimento: string | null
@@ -752,6 +763,8 @@ export type Database = {
           cliente_id?: string | null
           cliente_nome: string
           cliente_snapshot: NonNullable<Json>
+          cotacao_data?: string | null
+          cotacao_usd?: number | null
           created_at?: string
           data_pagamento_prevista?: string | null
           data_recebimento?: string | null
@@ -783,6 +796,8 @@ export type Database = {
           cliente_id?: string | null
           cliente_nome?: string
           cliente_snapshot?: NonNullable<Json>
+          cotacao_data?: string | null
+          cotacao_usd?: number | null
           created_at?: string
           data_pagamento_prevista?: string | null
           data_recebimento?: string | null

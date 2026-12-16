@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { generateClientReport } from "@/lib/pdf-report.report";
 import { completarClienteSnapshot } from "@/lib/relatorios";
 import { calcularValoresPeriodo } from "@/lib/financeiro";
-import type { Cliente } from "@/lib/apontamentos";
+import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
 
 const { compartilhar, compartilharBlob } = vi.hoisted(() => ({ compartilhar: vi.fn(), compartilharBlob: vi.fn() }));
 vi.mock("@/lib/arquivos", () => ({ obterArquivoDataUrl: vi.fn(async (ref: string | null) => ref?.startsWith("data:") ? ref : null) }));
@@ -35,6 +35,23 @@ test("PDF do relatório mantém razão social e CNPJ recuperados sem dados adici
   expect(pdf).not.toContain("(49999999999) Tj");
   expect(pdf).toContain("RT-2026-TESTE");
   expect(financeiro.totalGeral).toBe(200);
+});
+
+test("PDF inclui cliente final e conversão das diárias em dólar", async () => {
+  compartilhar.mockClear();
+  const cliente = { id: "cliente", nome: "HOMAG", cnpj: null } as Cliente;
+  const apontamento = { id: "dia", data: "2026-12-01", cliente_id: cliente.id, clientes: cliente,
+    cliente_final: "Cliente no Panamá", diaria_tipo: "inteira", diaria_moeda: "USD", diaria_valor_usd: 45,
+  } as ApontamentoComCliente;
+  const financeiro = calcularValoresPeriodo([apontamento], [], { cotacaoUsd: 5.4321, cotacaoData: "2026-12-01" });
+  await generateClientReport(cliente, [apontamento], [], [], "2026-12-01", "2026-12-01", financeiro,
+    "", [], "RT-2026-USD", 0, { cotacaoUsd: 5.4321, cotacaoData: "2026-12-01" });
+  const doc = compartilhar.mock.calls[0]?.[0] as import("jspdf").jsPDF | undefined;
+  const pdf = doc?.output() ?? "";
+  expect(pdf).toContain("Cliente final: Cliente no Panamá");
+  expect(pdf).toContain("CONVERSÃO DE DIÁRIAS EM DÓLAR");
+  expect(pdf).toContain("5,4321");
+  expect(pdf).toContain("244,44");
 });
 
 test("PDF continua disponível sem foto e sem comprovante Storage no cache", async () => {

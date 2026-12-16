@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, temDiariaUsd, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import type { ReportPartItem } from "@/lib/pdf-report";
@@ -40,6 +40,8 @@ export type RelatorioSalvo = {
   valores_snapshot: ValorVigencia[];
   pecas_snapshot: ReportPartItem[];
   financeiro_snapshot: TotaisFinanceiros;
+  cotacao_usd?: number | null;
+  cotacao_data?: string | null;
   observacao_relatorio: string;
   despesas_snapshot: DespesaRelatorio[];
   total_despesas: number;
@@ -124,6 +126,8 @@ export function reconstruirRelatorio(
     pecas?: ReportPartItem[];
     incluirPecas?: boolean;
     apontamentoPecas?: ApontamentoPeca[];
+    cotacaoUsd?: number | null;
+    cotacaoData?: string | null;
   } = {},
 ): RelatorioSalvo {
   const inicio = opcoes.inicio ?? relatorio.inicio;
@@ -137,7 +141,10 @@ export function reconstruirRelatorio(
     ? valores.filter((valor) => valor.cliente_id == null || (tabela !== "padrao" && valor.cliente_id === clienteId))
       .map((valor) => ({ ...valor, tabela_usada: tabela }))
     : relatorio.valores_snapshot;
-  const financeiro = calcularValoresPeriodo(itens, tarifas, { tabela });
+  const possuiDiariaUsd = temDiariaUsd(itens);
+  const cotacaoUsd = possuiDiariaUsd ? (opcoes.cotacaoUsd === undefined ? relatorio.cotacao_usd ?? null : opcoes.cotacaoUsd) : null;
+  const cotacaoData = possuiDiariaUsd ? (opcoes.cotacaoData === undefined ? relatorio.cotacao_data ?? null : opcoes.cotacaoData) : null;
+  const financeiro = calcularValoresPeriodo(itens, tarifas, { tabela, cotacaoUsd, cotacaoData });
   const pecas = structuredClone(opcoes.pecas ?? relatorio.pecas_snapshot);
   if (opcoes.incluirPecas) {
     const ids = new Set(itens.map((item) => item.id));
@@ -156,6 +163,7 @@ export function reconstruirRelatorio(
   const total = Math.max(0, financeiro.totalGeral + totalPecas + relatorio.total_despesas - relatorio.desconto);
   return structuredClone({ ...relatorio, inicio, fim, apontamentos_snapshot: itens,
     financeiro_snapshot: financeiro, valores_snapshot: tarifas, pecas_snapshot: pecas,
+    cotacao_usd: cotacaoUsd, cotacao_data: cotacaoData,
     total_servicos: financeiro.totalGeral, total_pecas: totalPecas, total_geral: total,
     pagamento_status: statusPagamento(total, relatorio.valor_recebido) });
 }
@@ -296,12 +304,14 @@ function normalizeRelatorio(item: RelatorioSalvo): RelatorioSalvo {
     despesas_snapshot: despesas,
     total_despesas: Number(item.total_despesas ?? 0),
     desconto: Number(item.desconto ?? 0),
+    cotacao_usd: item.cotacao_usd ?? null,
+    cotacao_data: item.cotacao_data ?? null,
     status_relatorio: item.status_relatorio ?? "pendente",
   };
 }
 
 export type RelatorioResumo = Omit<RelatorioSalvo, "cliente_snapshot" | "apontamentos_snapshot" | "valores_snapshot" | "pecas_snapshot" | "financeiro_snapshot" | "despesas_snapshot">;
-export const RELATORIO_LIST_COLUMNS = "id,numero_relatorio,user_id,cliente_id,cliente_nome,inicio,fim,total_servicos,total_pecas,total_geral,total_despesas,desconto,status_relatorio,pagamento_status,valor_recebido,data_recebimento,forma_pagamento,source_orcamento_id,parcelas,data_pagamento_prevista,created_at,updated_at,observacao_relatorio";
+export const RELATORIO_LIST_COLUMNS = "id,numero_relatorio,user_id,cliente_id,cliente_nome,inicio,fim,total_servicos,total_pecas,total_geral,total_despesas,desconto,cotacao_usd,cotacao_data,status_relatorio,pagamento_status,valor_recebido,data_recebimento,forma_pagamento,source_orcamento_id,parcelas,data_pagamento_prevista,created_at,updated_at,observacao_relatorio";
 
 function resumo(item: RelatorioResumo): RelatorioResumo {
   return { ...item, numero_relatorio: item.numero_relatorio || numeroRelatorio(item.id, new Date(item.created_at)), valor_recebido: Number(item.valor_recebido ?? 0), pagamento_status: statusPagamento(item.total_geral, Number(item.valor_recebido ?? 0)), parcelas: item.parcelas ?? [], status_relatorio: item.status_relatorio ?? "pendente" };

@@ -8,7 +8,7 @@ import {
   type ApontamentoComCliente,
   type Cliente,
 } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency, linhasRefeicoes, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCotacaoUsd, formatCurrency, formatUsd, linhasRefeicoes, rotuloDiariaTipo, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import { ensureEmpresa, type DadosEmpresa } from "@/lib/empresa";
 import type { Orcamento } from "@/lib/orcamentos";
 import type { DespesaRelatorio } from "@/lib/relatorios";
@@ -30,6 +30,7 @@ export async function generateClientReport(
   despesasRelatorio: DespesaRelatorio[] = [],
   numeroRelatorio?: string,
   desconto = 0,
+  conversaoDolar: { cotacaoUsd: number | null; cotacaoData: string | null } = { cotacaoUsd: null, cotacaoData: null },
 ) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
@@ -102,9 +103,12 @@ export async function generateClientReport(
   doc.setFillColor(...colors.cyan);
   doc.rect(0, 48, pageWidth, 1.2, "F");
 
+  const clienteFinal = apontamentos[0]?.cliente_final?.trim() || null;
+  const clienteFinalComum = clienteFinal && apontamentos.length > 0 && apontamentos.every((item) => item.cliente_final?.trim() === clienteFinal) ? clienteFinal : null;
   const infoTop = 49.2;
+  const infoHeight = clienteFinalComum ? 23 : 17;
   doc.setFillColor(...colors.light);
-  doc.rect(0, infoTop, pageWidth, 17, "F");
+  doc.rect(0, infoTop, pageWidth, infoHeight, "F");
   const infoColumns = [
     { label: "CLIENTE", value: cliente.razao_social?.trim() || cliente.nome, detail: cliente.cnpj ? `CNPJ: ${cliente.cnpj}` : null, x: marginX, width: 78 },
     { label: "CIDADE", value: cliente.cidade || "Não informada", x: 94, width: 45 },
@@ -135,18 +139,57 @@ export async function generateClientReport(
       doc.text(detail, x, infoTop + 14.2);
     }
   });
+  if (clienteFinalComum) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.5);
+    doc.setTextColor(...colors.text2);
+    doc.text(`Cliente final: ${clienteFinalComum}`, marginX, infoTop + 20, { maxWidth: contentWidth });
+  }
 
   const totals = somarTotais(apontamentos);
-  const financial = financeiroSalvo ?? calcularValoresPeriodo(apontamentos, valores);
+  const financial = financeiroSalvo ?? calcularValoresPeriodo(apontamentos, valores, conversaoDolar);
   const totalPecas = pecas.reduce((total, peca) => total + peca.preco * peca.quantidade, 0);
   const totalDespesas = despesasRelatorio.reduce((total, despesa) => total + despesa.valor, 0);
   const subtotalComPecas = financial.totalGeral + totalPecas + totalDespesas;
   const descontoAplicado = Math.min(Math.max(0, desconto), subtotalComPecas);
   const totalComPecas = subtotalComPecas - descontoAplicado;
   const sortedEntries = [...apontamentos].sort((a, b) => a.data.localeCompare(b.data));
-  drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX);
+  drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX, clienteFinalComum ? 76 : 70);
 
   const reportTable = doc as typeof doc & { lastAutoTable?: { finalY: number } };
+  const diariasUsd = financial.diariasUsd?.length
+    ? financial.diariasUsd
+    : calcularValoresPeriodo(apontamentos, valores, conversaoDolar).diariasUsd ?? [];
+  if (diariasUsd.length > 0) {
+    const cotacao = conversaoDolar.cotacaoUsd ?? diariasUsd[0]?.cotacao_usd ?? 0;
+    const totalUsd = diariasUsd.reduce((total, linha) => total + linha.valor_usd, 0);
+    const totalBrl = diariasUsd.reduce((total, linha) => total + linha.valor_brl, 0);
+    const dataCotacao = conversaoDolar.cotacaoData ? formatDateBR(conversaoDolar.cotacaoData) : "não informada";
+    autoTable(doc, {
+      startY: (reportTable.lastAutoTable?.finalY ?? 30) + 4,
+      margin: { left: marginX, right: marginX, bottom: 24 },
+      theme: "plain",
+      styles: { font: "helvetica", fontSize: 7, cellPadding: 1.5, textColor: colors.text, lineColor: colors.hairline, lineWidth: { bottom: 0.08 } },
+      headStyles: { fillColor: colors.lightBlue, textColor: colors.petroleum, fontStyle: "bold", lineColor: colors.blueLight, lineWidth: { bottom: 0.3 } },
+      footStyles: { fillColor: colors.light, textColor: colors.petroleum, fontStyle: "bold", lineColor: colors.blueLight, lineWidth: { top: 0.3 } },
+      head: [
+        [{ content: "CONVERSÃO DE DIÁRIAS EM DÓLAR", colSpan: 5 }],
+        ["Data", "Tipo", "Valor US$", "Cotação", "Valor R$"],
+      ],
+      body: diariasUsd.map((linha) => [
+        formatDateBR(linha.data), rotuloDiariaTipo(linha.tipo), formatUsd(linha.valor_usd),
+        formatCotacaoUsd(linha.cotacao_usd), formatCurrency(linha.valor_brl),
+      ]),
+      foot: [
+        [{ content: `Total ${formatUsd(totalUsd)} × ${formatCotacaoUsd(cotacao)} = ${formatCurrency(totalBrl)}`, colSpan: 5, styles: { halign: "right" } }],
+        [{ content: `Cotação utilizada: US$ 1,00 = R$ ${formatCotacaoUsd(cotacao)} em ${dataCotacao}`, colSpan: 5, styles: { halign: "left", fontStyle: "normal" } }],
+      ],
+      columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 52 }, 2: { cellWidth: 34, halign: "right" }, 3: { cellWidth: 34, halign: "right" }, 4: { cellWidth: 38, halign: "right" } },
+      didParseCell: (data) => {
+        if (data.section === "head" && data.row.index === 1 && data.column.index >= 2) data.cell.styles.halign = "right";
+      },
+    });
+  }
   const note = observacaoRelatorio.trim();
   if (note) {
     const noteStart = (reportTable.lastAutoTable?.finalY ?? 30) + 4;

@@ -53,6 +53,7 @@ import { selecionarRefeicao, type DiariaTipo } from "@/lib/refeicoes";
 type FormState = {
   data: string;
   cliente_id: string | null;
+  cliente_final: string;
   usar_valores_cliente: boolean;
   maquina_servico: string;
   viagem_ida_saida: string;
@@ -67,6 +68,8 @@ type FormState = {
   km_volta: string;
   observacoes: string;
   diaria_tipo: DiariaTipo;
+  diaria_moeda: "BRL" | "USD";
+  diaria_valor_usd: string;
   pedagio: string;
   outras_despesas: string;
   outras_despesas_descricao: string;
@@ -85,6 +88,7 @@ function initialState(a?: Apontamento, draft?: ApontamentoDraft): FormState {
   return {
     data: a?.data ?? draft?.data ?? todayISO(),
     cliente_id: a?.cliente_id ?? draft?.clienteId ?? null,
+    cliente_final: a?.cliente_final ?? "",
     usar_valores_cliente: a?.usar_valores_cliente ?? false,
     maquina_servico: a?.maquina_servico ?? draft?.servico ?? "",
     viagem_ida_saida: normalizeTime(a?.viagem_ida_saida),
@@ -105,10 +109,27 @@ function initialState(a?: Apontamento, draft?: ApontamentoDraft): FormState {
     km_volta: a?.km_volta != null ? String(a.km_volta) : "",
     observacoes: a?.observacoes ?? "",
     diaria_tipo: (a?.diaria_tipo as FormState["diaria_tipo"] | undefined) ?? "nenhuma",
+    diaria_moeda: a?.diaria_moeda === "USD" ? "USD" : "BRL",
+    diaria_valor_usd: a?.diaria_valor_usd != null ? String(a.diaria_valor_usd) : "",
     pedagio: a?.pedagio != null ? String(a.pedagio) : "",
     outras_despesas: a?.outras_despesas != null ? String(a.outras_despesas) : "",
     outras_despesas_descricao: a?.outras_despesas_descricao ?? "",
   };
+}
+
+const ULTIMA_DIARIA_USD_KEY = "cp-technic:ultima-diaria-usd";
+
+function ultimoValorDiariaUsd(): string {
+  try {
+    const valor = window.localStorage.getItem(ULTIMA_DIARIA_USD_KEY);
+    return valor && (parseDecimalBR(valor) ?? 0) > 0 ? valor : "45";
+  } catch {
+    return "45";
+  }
+}
+
+function lembrarValorDiariaUsd(valor: string) {
+  try { window.localStorage.setItem(ULTIMA_DIARIA_USD_KEY, valor); } catch { /* O apontamento não depende do armazenamento local. */ }
 }
 
 function FilledBadge() {
@@ -276,7 +297,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
   const { clearDraft, isDirty } = useFormDraft({ key: `apontamento:${apontamento?.id ?? draft?.agendaId ?? draft?.orcamentoId ?? "novo"}`, value: draftState, restore: (saved) => {
     // Existing records always retain the database choice, even with an older draft.
     if (!apontamento) escolhaManual.current = saved.form.usar_valores_cliente;
-    setForm({ ...saved.form, usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, false, saved.form.usar_valores_cliente) });
+    setForm({ ...initialState(apontamento, draft), ...saved.form, usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, false, saved.form.usar_valores_cliente) });
     setPecasSelecionadas(saved.pecasSelecionadas);
   }, enabled: draftReady });
   useUnsavedChanges(isDirty);
@@ -310,10 +331,11 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     setForm((prev) => ({
       ...prev,
       cliente_id: origem.cliente_id,
+      cliente_final: origem.cliente_final ?? "",
       usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, temTabela(origem.cliente_id), escolhaManual.current),
       maquina_servico: origem.maquina_servico ?? "",
       ...(opcoes.km ? { km_ida: base.km_ida, km_volta: base.km_volta } : {}),
-      ...(opcoes.despesas ? { diaria_tipo: base.diaria_tipo, pedagio: base.pedagio, outras_despesas: base.outras_despesas, outras_despesas_descricao: base.outras_despesas_descricao } : {}),
+      ...(opcoes.despesas ? { diaria_tipo: base.diaria_tipo, diaria_moeda: base.diaria_moeda, diaria_valor_usd: base.diaria_valor_usd, pedagio: base.pedagio, outras_despesas: base.outras_despesas, outras_despesas_descricao: base.outras_despesas_descricao } : {}),
       ...(opcoes.observacoes ? { observacoes: base.observacoes } : {}),
     }));
     toast.success("Dados do atendimento aplicados");
@@ -336,6 +358,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     return {
       data: form.data,
       cliente_id: form.cliente_id as string,
+      cliente_final: form.cliente_final.trim() || null,
       usar_valores_cliente: form.usar_valores_cliente ?? false,
       maquina_servico: form.maquina_servico.trim() || null,
       viagem_ida_saida: t(form.viagem_ida_saida),
@@ -353,6 +376,8 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
       km_volta: n(form.km_volta),
       observacoes: form.observacoes.trim() || null,
       diaria_tipo: form.diaria_tipo,
+      diaria_moeda: form.diaria_tipo !== "nenhuma" ? form.diaria_moeda : "BRL",
+      diaria_valor_usd: form.diaria_tipo !== "nenhuma" && form.diaria_moeda === "USD" ? n(form.diaria_valor_usd) : null,
       pedagio: n(form.pedagio),
       outras_despesas: n(form.outras_despesas),
       outras_despesas_descricao: form.outras_despesas_descricao.trim() || null,
@@ -371,6 +396,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
   const salvar = useMutation({
     mutationFn: async () => {
       assertApontamentoValid(payload);
+      if (payload.diaria_moeda === "USD" && payload.diaria_valor_usd != null) lembrarValorDiariaUsd(form.diaria_valor_usd);
       const id = apontamento?.id ?? crypto.randomUUID();
       const saved = await saveApontamentoOffline({
         ...payload,
@@ -475,6 +501,10 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
               if (id !== form.cliente_id) escolhaManual.current = undefined;
               setForm((prev) => ({ ...prev, cliente_id: id, usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, temTabela(id), escolhaManual.current) }));
             }} recentIds={recentIds} />
+            <div className="ios-group p-3">
+              <FloatingInput id="cliente-final" label="Cliente final (atendido para)" value={form.cliente_final} onChange={(event) => set("cliente_final", event.target.value)} />
+              <p className="mt-1 px-1 text-xs text-muted-foreground">Opcional · Ex.: Cliente no Panamá</p>
+            </div>
             {temTabelaCliente ? <div className="ios-group flex items-center justify-between gap-3 p-4"><Label htmlFor="usar-valores-cliente" className="leading-5"><span className="block">Valores especiais deste cliente</span>{tabelaEspecial ? <span className="block text-xs font-normal text-muted-foreground">Ex.: {formatCurrency(tabelaEspecial.valor_hora_trabalhada)}/h trabalho</span> : null}</Label><Switch id="usar-valores-cliente" checked={form.usar_valores_cliente ?? false} onCheckedChange={(checked) => { escolhaManual.current = checked; set("usar_valores_cliente", checked); }} /></div> : null}
             {editandoMaquina ? (
               <div className="ios-group p-3">
@@ -571,6 +601,20 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
                   ))}
                 </div>
               </div>
+              {form.diaria_tipo !== "nenhuma" ? <div className="space-y-3 rounded-xl bg-secondary p-3">
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <Label htmlFor="diaria-dolar">Diária em dólar (US$)</Label>
+                  <Switch id="diaria-dolar" checked={form.diaria_moeda === "USD"} onCheckedChange={(checked) => setForm((prev) => ({
+                    ...prev,
+                    diaria_moeda: checked ? "USD" : "BRL",
+                    diaria_valor_usd: checked ? prev.diaria_valor_usd || ultimoValorDiariaUsd() : prev.diaria_valor_usd,
+                  }))} />
+                </div>
+                {form.diaria_moeda === "USD" ? <>
+                  <FloatingInput id="diaria-valor-usd" label="Valor da diária US$" inputMode="decimal" value={form.diaria_valor_usd} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("diaria_valor_usd", event.target.value); }} />
+                  <p className="text-xs text-muted-foreground">A conversão para R$ será feita no relatório.</p>
+                </> : null}
+              </div> : null}
               <div className="grid grid-cols-2 gap-3">
                 <FloatingInput id="pedagio" label="Pedágio (R$)" inputMode="decimal" value={form.pedagio} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("pedagio", event.target.value); }} />
                 <FloatingInput id="outras-despesas" label="Outras despesas (R$)" inputMode="decimal" value={form.outras_despesas} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("outras_despesas", event.target.value); }} />

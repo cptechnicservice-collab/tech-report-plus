@@ -18,7 +18,14 @@ export const apontamentoValidationSchema = z.object({
   km_volta: km,
   pedagio: z.number().finite("Pedágio inválido").nonnegative("Pedágio não pode ser negativo").nullable().optional(),
   outras_despesas: z.number().finite("Outras despesas inválidas").nonnegative("Outras despesas não podem ser negativas").nullable().optional(),
+  cliente_final: z.string().nullable().optional(),
+  diaria_tipo: z.string().nullable().optional(),
+  diaria_moeda: z.enum(["BRL", "USD"]).nullable().optional(),
+  diaria_valor_usd: z.number().finite("Valor da diária em dólar inválido").positive("Informe um valor da diária em dólar maior que zero").nullable().optional(),
 }).superRefine((value, context) => {
+  if (value.diaria_tipo && value.diaria_tipo !== "nenhuma" && value.diaria_moeda === "USD" && !(value.diaria_valor_usd != null && value.diaria_valor_usd > 0)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["diaria_valor_usd"], message: "Informe um valor da diária em dólar maior que zero." });
+  }
   if (value.km_inicial != null && value.km_final != null && value.km_final < value.km_inicial) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["km_final"], message: "KM final deve ser maior ou igual ao KM inicial." });
   }

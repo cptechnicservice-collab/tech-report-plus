@@ -262,6 +262,7 @@ function RelatoriosSalvos() {
         item.despesas_snapshot,
         item.numero_relatorio,
         item.desconto,
+        { cotacaoUsd: item.cotacao_usd ?? null, cotacaoData: item.cotacao_data ?? null },
       );
     } catch (error) {
       toast.error(error instanceof Error ? `Não foi possível gerar o PDF: ${error.message}` : "Não foi possível gerar o PDF");

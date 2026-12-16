@@ -1,5 +1,11 @@
 # Roadmap
 
+## Cliente final e diária em dólar
+- [x] Adicionar campos novos sem remover dados nem alterar permissões.
+- [x] Incluir cliente final no formulário, rascunho, fila offline, atendimento parecido, histórico e relatórios.
+- [x] Incluir diária em dólar, cotação obrigatória e cálculo misto preservando relatórios antigos.
+- [x] Atualizar PDFs e testar cálculos, bloqueio de salvamento e reconstrução; 278 testes passaram e compilação automática OK, sem publicar.
+
 ## Criar relatório escolhendo apontamentos
 - [x] Selecionar apontamentos de um cliente no Histórico, avisar vínculos existentes e levar a seleção ao relatório.
 - [x] Permitir marcar/desmarcar apontamentos no relatório novo e calcular/salvar somente os escolhidos, preservando o modo edição.
