@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, valorVigente, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, valorDiariaUsdInicial, valorVigente, type ValorVigencia } from "@/lib/financeiro";
 import { calcularTotaisOrcamento } from "@/lib/orcamentos";
 import { selecionarRefeicao } from "@/lib/refeicoes";
 
@@ -124,6 +124,19 @@ describe("Diárias em dólar", () => {
     expect(total.diariasUsd).toEqual([{ data: "2026-02-02", tipo: "meia", valor_usd: 45, cotacao_usd: 5.4321, valor_brl: 244.4445 }]);
     expect(formatUsd(45).replace(/\s/g, " ")).toBe("US$ 45,00");
     expect(formatCotacaoUsd(5.4321)).toBe("5,4321");
+  });
+
+  test("valor inicial segue cliente, padrão, último valor e 45", () => {
+    const valores = [
+      { ...tarifa("2026-01-01", 100), valor_diaria_usd: 40 },
+      { ...tarifa("2026-01-01", 200), cliente_id: "cliente-a", valor_diaria_usd: 55 },
+    ];
+    const base = { data: "2026-02-10", valores, clienteId: "cliente-a" };
+    expect(valorDiariaUsdInicial({ ...base, usarValoresCliente: true, ultimoValor: 50 })).toBe(55);
+    expect(valorDiariaUsdInicial({ ...base, usarValoresCliente: false, ultimoValor: 50 })).toBe(40);
+    expect(valorDiariaUsdInicial({ ...base, valores: [{ ...valores[0]!, valor_diaria_usd: 40 }, { ...valores[1]!, valor_diaria_usd: null }], usarValoresCliente: true })).toBe(40);
+    expect(valorDiariaUsdInicial({ data: base.data, valores: [], ultimoValor: 50 })).toBe(50);
+    expect(valorDiariaUsdInicial({ data: base.data, valores: [], ultimoValor: null })).toBe(45);
   });
 
   test("ausência de cotação bloqueia o salvamento somente quando há diária USD", () => {

@@ -38,7 +38,7 @@ import {
   validarApontamento,
   type Apontamento,
 } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency, valorVigente } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, valorDiariaUsdInicial, valorVigente } from "@/lib/financeiro";
 import { fetchPecas } from "@/lib/pecas";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 import { deleteApontamentoOffline, saveAgendamentoOffline, saveApontamentoOffline, saveApontamentoPecasOffline } from "@/lib/offline";
@@ -119,12 +119,13 @@ function initialState(a?: Apontamento, draft?: ApontamentoDraft): FormState {
 
 const ULTIMA_DIARIA_USD_KEY = "cp-technic:ultima-diaria-usd";
 
-function ultimoValorDiariaUsd(): string {
+function ultimoValorDiariaUsd(): number | null {
   try {
     const valor = window.localStorage.getItem(ULTIMA_DIARIA_USD_KEY);
-    return valor && (parseDecimalBR(valor) ?? 0) > 0 ? valor : "45";
+    const numero = valor ? parseDecimalBR(valor) : null;
+    return numero != null && Number.isFinite(numero) && numero > 0 ? numero : null;
   } catch {
-    return "45";
+    return null;
   }
 }
 
@@ -601,14 +602,22 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
                   ))}
                 </div>
               </div>
-              {form.diaria_tipo !== "nenhuma" ? <div className="space-y-3 rounded-xl bg-secondary p-3">
+              {form.diaria_tipo !== "nenhuma" ? <div className="space-y-3">
                 <div className="flex min-h-11 items-center justify-between gap-3">
-                  <Label htmlFor="diaria-dolar">Diária em dólar (US$)</Label>
-                  <Switch id="diaria-dolar" checked={form.diaria_moeda === "USD"} onCheckedChange={(checked) => setForm((prev) => ({
-                    ...prev,
-                    diaria_moeda: checked ? "USD" : "BRL",
-                    diaria_valor_usd: checked ? prev.diaria_valor_usd || ultimoValorDiariaUsd() : prev.diaria_valor_usd,
-                  }))} />
+                  <span className="text-sm font-medium">Moeda da diária</span>
+                  <div className="grid grid-cols-2 rounded-xl bg-secondary p-1" role="group" aria-label="Moeda da diária">
+                    {(["BRL", "USD"] as const).map((moeda) => <Button key={moeda} type="button" variant={form.diaria_moeda === moeda ? "default" : "ghost"} size="sm" className="h-9 rounded-lg px-4" aria-pressed={form.diaria_moeda === moeda} onClick={() => setForm((prev) => ({
+                      ...prev,
+                      diaria_moeda: moeda,
+                      diaria_valor_usd: moeda === "USD" ? prev.diaria_valor_usd || String(valorDiariaUsdInicial({
+                        data: prev.data,
+                        valores,
+                        clienteId: prev.cliente_id,
+                        usarValoresCliente: prev.usar_valores_cliente,
+                        ultimoValor: ultimoValorDiariaUsd(),
+                      })) : prev.diaria_valor_usd,
+                    }))}>{moeda === "BRL" ? "R$" : "US$"}</Button>)}
+                  </div>
                 </div>
                 {form.diaria_moeda === "USD" ? <>
                   <FloatingInput id="diaria-valor-usd" label="Valor da diária US$" inputMode="decimal" value={form.diaria_valor_usd} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("diaria_valor_usd", event.target.value); }} />

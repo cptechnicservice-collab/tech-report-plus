@@ -1,5 +1,10 @@
 # Roadmap
 
+## Seletor de moeda e valor padrão em dólar
+- [x] Adicionar valor opcional de diária USD às vigências, sem mudar permissões ou dados existentes.
+- [x] Trocar o switch por seletor R$/US$ e aplicar a prioridade cliente → padrão → último valor → 45.
+- [x] Permitir editar o valor padrão nas tabelas Padrão e Cliente específico; 279 testes passaram e compilação automática OK, sem alterar a conversão dos relatórios.
+
 ## Cliente final e diária em dólar
 - [x] Adicionar campos novos sem remover dados nem alterar permissões.
 - [x] Incluir cliente final no formulário, rascunho, fila offline, atendimento parecido, histórico e relatórios.

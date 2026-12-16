@@ -868,6 +868,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
           valor_diaria_inteira: number
+          valor_diaria_usd: number | null
           valor_hora_trabalhada: number
           valor_hora_viagem: number
           valor_km: number
@@ -882,6 +883,7 @@ export type Database = {
           updated_at?: string
           user_id?: string | null
           valor_diaria_inteira?: number
+          valor_diaria_usd?: number | null
           valor_hora_trabalhada?: number
           valor_hora_viagem?: number
           valor_km?: number
@@ -895,6 +897,7 @@ export type Database = {
           updated_at?: string
           user_id?: string | null
           valor_diaria_inteira?: number
+          valor_diaria_usd?: number | null
           valor_hora_trabalhada?: number
           valor_hora_viagem?: number
           valor_km?: number

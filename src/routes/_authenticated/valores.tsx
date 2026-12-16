@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/valores")({
 });
 
 type Draft = Pick<ValorVigencia, "vigencia"> & Record<
-  "valor_hora_trabalhada" | "valor_hora_viagem" | "valor_km" | "almoco" | "janta",
+  "valor_hora_trabalhada" | "valor_hora_viagem" | "valor_km" | "almoco" | "janta" | "valor_diaria_usd",
   string
 >;
 
@@ -37,6 +37,7 @@ const blank = (): Draft => ({
   valor_km: "",
   almoco: "",
   janta: "",
+  valor_diaria_usd: "",
 });
 
 const numberValue = (value: string) => Number(value.replace(",", ".")) || 0;
@@ -64,6 +65,7 @@ function Valores() {
       vigencia: todayISO(), valor_hora_trabalhada: String(padrao.valor_hora_trabalhada),
       valor_hora_viagem: String(padrao.valor_hora_viagem), valor_km: String(padrao.valor_km),
       almoco: String(padrao.valor_meia_diaria), janta: String(padrao.valor_diaria_inteira - padrao.valor_meia_diaria),
+      valor_diaria_usd: padrao.valor_diaria_usd != null ? String(padrao.valor_diaria_usd) : "",
     } : blank());
     setEditingId(null); setShowForm(true);
   };
@@ -79,6 +81,7 @@ function Valores() {
       // A diária inteira cobre almoço + janta; a meia diária cobre só o almoço.
       valor_meia_diaria: numberValue(draft.almoco),
       valor_diaria_inteira: numberValue(draft.almoco) + numberValue(draft.janta),
+      valor_diaria_usd: draft.valor_diaria_usd.trim() ? numberValue(draft.valor_diaria_usd) : null,
     }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["valores"] });
@@ -101,6 +104,7 @@ function Valores() {
       valor_km: String(valor.valor_km),
       almoco: String(valor.valor_meia_diaria),
       janta: String(valor.valor_diaria_inteira - valor.valor_meia_diaria),
+      valor_diaria_usd: valor.valor_diaria_usd != null ? String(valor.valor_diaria_usd) : "",
     });
   };
 
@@ -110,6 +114,7 @@ function Valores() {
     ["valor_km", "Quilômetro", "R$/km"],
     ["almoco", "Almoço (alimentação)", "R$"],
     ["janta", "Janta (alimentação)", "R$"],
+    ["valor_diaria_usd", "Diária em dólar padrão", "US$"],
   ] as const;
 
   return (

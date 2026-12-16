@@ -260,6 +260,13 @@
       "when": 1797444751086,
       "tag": "0036_cliente_final_e_diaria_dolar",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797445157154,
+      "tag": "0037_valor_diaria_usd_padrao",
+      "breakpoints": true
     }
   ]
 }

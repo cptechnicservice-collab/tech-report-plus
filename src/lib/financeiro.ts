@@ -9,6 +9,7 @@ export type ValorVigencia = {
   valor_km: number;
   valor_diaria_inteira: number;
   valor_meia_diaria: number;
+  valor_diaria_usd?: number | null;
   created_at: string;
   updated_at: string;
   user_id: string | null;
@@ -75,6 +76,24 @@ export type OpcoesTabela = {
 
 export function temDiariaUsd(apontamentos: Array<Partial<Apontamento>>): boolean {
   return apontamentos.some((item) => item.diaria_moeda === "USD" && Boolean(item.diaria_tipo) && item.diaria_tipo !== "nenhuma");
+}
+
+export function valorDiariaUsdInicial(input: {
+  data: string;
+  valores: ValorVigencia[];
+  clienteId?: string | null;
+  usarValoresCliente?: boolean;
+  ultimoValor?: number | null;
+}): number {
+  const valido = (valor?: number | null) => typeof valor === "number" && Number.isFinite(valor) && valor > 0 ? valor : null;
+  const tarifaCliente = input.usarValoresCliente && input.clienteId
+    ? valorVigente(input.data, input.valores.filter((valor) => valor.cliente_id === input.clienteId), input.clienteId)
+    : null;
+  const tarifaPadrao = valorVigente(input.data, input.valores.filter((valor) => valor.cliente_id == null));
+  return valido(tarifaCliente?.valor_diaria_usd)
+    ?? valido(tarifaPadrao?.valor_diaria_usd)
+    ?? valido(input.ultimoValor)
+    ?? 45;
 }
 
 export function cotacaoDiariasUsdValida(
