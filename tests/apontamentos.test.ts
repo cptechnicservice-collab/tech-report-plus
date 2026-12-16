@@ -29,6 +29,7 @@ describe("Validações de salvamento", () => {
     expect(() => assertApontamentoValid({ diaria_tipo: "inteira", diaria_moeda: "USD", diaria_valor_usd: null })).toThrow("maior que zero");
     expect(() => assertApontamentoValid({ diaria_tipo: "meia", diaria_moeda: "USD", diaria_valor_usd: 0 })).toThrow("maior que zero");
     expect(() => assertApontamentoValid({ diaria_tipo: "janta", diaria_moeda: "USD", diaria_valor_usd: 45 })).not.toThrow();
+    expect(() => assertApontamentoValid({ diaria_tipo: "diaria", diaria_moeda: "USD", diaria_valor_usd: 45 })).not.toThrow();
     expect(() => assertApontamentoValid({ diaria_tipo: "nenhuma", diaria_moeda: "BRL", diaria_valor_usd: null })).not.toThrow();
   });
   test("odômetro final nunca pode retroceder", () => {

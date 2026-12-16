@@ -1,0 +1,2 @@
+ALTER TABLE public.apontamentos DROP CONSTRAINT apontamentos_diaria_tipo_check;
+ALTER TABLE public.apontamentos ADD CONSTRAINT apontamentos_diaria_tipo_check CHECK (diaria_tipo IN ('nenhuma', 'meia', 'inteira', 'janta', 'diaria'));

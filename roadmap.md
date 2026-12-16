@@ -1,5 +1,10 @@
 # Roadmap
 
+## Opção Diária na alimentação
+- [x] Ampliar o tipo salvo e a validação, mantendo registros e permissões existentes.
+- [x] Adicionar seleção exclusiva, cálculo em R$/US$ e rótulos no Histórico, relatório, resumos e PDF.
+- [x] Testar cálculo, exclusividade e PDF; 283 testes passaram e compilação automática OK, sem publicar.
+
 ## Seletor de moeda e valor padrão em dólar
 - [x] Adicionar valor opcional de diária USD às vigências, sem mudar permissões ou dados existentes.
 - [x] Trocar o switch por seletor R$/US$ e aplicar a prioridade cliente → padrão → último valor → 45.

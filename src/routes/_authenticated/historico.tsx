@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Check, ChevronRight, Clock, Copy, FileText, MapPin, Search, UserRound, X } from "lucide-react";
 import { formatDuracao } from "@/lib/duracao-format";
-import { calcularValorApontamento, formatCurrency } from "@/lib/financeiro";
+import { calcularValorApontamento, formatCurrency, rotuloDiariaTipo } from "@/lib/financeiro";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 
 import { PageShell } from "@/components/PageShell";
@@ -351,6 +351,7 @@ function Historico() {
                           </div>
                           {a.maquina_servico ? <p className="mt-0.5 truncate text-sm text-muted-foreground">{a.maquina_servico}</p> : null}
                           {a.cliente_final ? <p className="mt-0.5 truncate text-xs text-muted-foreground">→ {a.cliente_final}</p> : null}
+                          {a.diaria_tipo !== "nenhuma" ? <p className="mt-0.5 text-xs text-muted-foreground">{rotuloDiariaTipo(a.diaria_tipo)}</p> : null}
                           <p className="mt-1.5 flex items-center gap-1.5 truncate text-sm tabular-nums">
                             <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
                             {ini && fim ? `${ini}–${fim} · ${formatDuracao(t.trabalho)}` : t.trabalho === 0 && t.viagem > 0 ? `Só viagem · ${formatDuracao(t.viagem)}` : "Sem horário"}

@@ -48,7 +48,7 @@ import { useFormDraft } from "@/hooks/use-form-draft";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { apontamentoValidationSchema, assertApontamentoValid } from "@/lib/apontamento-validation";
 import { isDecimalBRInput, parseDecimalBR } from "@/lib/decimal-br";
-import { selecionarRefeicao, type DiariaTipo } from "@/lib/refeicoes";
+import { selecionarDiaria, selecionarRefeicao, type DiariaTipo } from "@/lib/refeicoes";
 
 type FormState = {
   data: string;
@@ -588,18 +588,22 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
             <div className="ios-group space-y-4 p-4">
               <div className="space-y-1.5">
                 <p className="text-sm font-medium">Alimentação</p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-2">
                   {(["almoco", "janta"] as const).map((refeicao) => (
-                    <Label key={refeicao} htmlFor={`refeicao-${refeicao}`} className="ios-field flex min-h-12 cursor-pointer items-center gap-3 border px-3">
+                    <Label key={refeicao} htmlFor={`refeicao-${refeicao}`} className="ios-field flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-2 border px-2 text-xs min-[390px]:text-sm">
                       <Checkbox
                         id={`refeicao-${refeicao}`}
                         checked={form.diaria_tipo === "inteira" || form.diaria_tipo === (refeicao === "almoco" ? "meia" : "janta")}
                         onCheckedChange={(checked) => set("diaria_tipo", selecionarRefeicao(form.diaria_tipo, refeicao, checked === true))}
-                        className="h-5 w-5"
+                        className="h-5 w-5 shrink-0"
                       />
                       {refeicao === "almoco" ? "Almoço" : "Janta"}
                     </Label>
                   ))}
+                  <Label htmlFor="refeicao-diaria" className="ios-field flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-2 border px-2 text-xs min-[390px]:text-sm">
+                    <Checkbox id="refeicao-diaria" checked={form.diaria_tipo === "diaria"} onCheckedChange={(checked) => set("diaria_tipo", selecionarDiaria(checked === true))} className="h-5 w-5 shrink-0" />
+                    Diária
+                  </Label>
                 </div>
               </div>
               {form.diaria_tipo !== "nenhuma" ? <div className="space-y-3">

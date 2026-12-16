@@ -19,7 +19,7 @@ export const apontamentoValidationSchema = z.object({
   pedagio: z.number().finite("Pedágio inválido").nonnegative("Pedágio não pode ser negativo").nullable().optional(),
   outras_despesas: z.number().finite("Outras despesas inválidas").nonnegative("Outras despesas não podem ser negativas").nullable().optional(),
   cliente_final: z.string().nullable().optional(),
-  diaria_tipo: z.string().nullable().optional(),
+  diaria_tipo: z.enum(["nenhuma", "meia", "inteira", "janta", "diaria"]).nullable().optional(),
   diaria_moeda: z.enum(["BRL", "USD"]).nullable().optional(),
   diaria_valor_usd: z.number().finite("Valor da diária em dólar inválido").positive("Informe um valor da diária em dólar maior que zero").nullable().optional(),
 }).superRefine((value, context) => {

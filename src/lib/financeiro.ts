@@ -33,6 +33,8 @@ export type TotaisFinanceiros = {
   meiasDiarias: number;
   jantasAvulsas?: number;
   valorJantasAvulsas?: number;
+  diariasIndependentes?: number;
+  valorDiariasIndependentes?: number;
   valorTrabalho: number;
   valorViagem: number;
   valorKm: number;
@@ -55,7 +57,7 @@ export const formatCotacaoUsd = (value: number) =>
   new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(value);
 
 export function rotuloDiariaTipo(tipo: string): string {
-  return tipo === "inteira" ? "Diária inteira" : tipo === "meia" ? "Meia diária" : tipo === "janta" ? "Janta" : tipo;
+  return tipo === "diaria" ? "Diária" : tipo === "inteira" ? "Almoço + Janta" : tipo === "meia" ? "Almoço" : tipo === "janta" ? "Janta" : tipo;
 }
 
 export const formatDecimalHours = (minutes: number) =>
@@ -120,23 +122,32 @@ export type LinhaRefeicao = {
 // A diária inteira cobre almoço + janta; a meia diária cobre só o almoço.
 // As linhas derivam os valores unitários dos totais já calculados, preservando o total das diárias.
 export function linhasRefeicoes(
-  financeiro: Pick<TotaisFinanceiros, "diariasInteiras" | "meiasDiarias" | "valorDiariasInteiras" | "valorMeiasDiarias" | "jantasAvulsas" | "valorJantasAvulsas">,
+  financeiro: Pick<TotaisFinanceiros, "diariasInteiras" | "meiasDiarias" | "valorDiariasInteiras" | "valorMeiasDiarias" | "jantasAvulsas" | "valorJantasAvulsas" | "diariasIndependentes" | "valorDiariasIndependentes">,
   tarifa?: Pick<ValorVigencia, "valor_diaria_inteira" | "valor_meia_diaria"> | null,
 ): LinhaRefeicao[] {
   const inteiras = financeiro.diariasInteiras;
   const meias = financeiro.meiasDiarias;
   const jantasAvulsas = financeiro.jantasAvulsas ?? 0;
   const valorJantasAvulsas = financeiro.valorJantasAvulsas ?? 0;
-  if (inteiras <= 0 && meias <= 0) return jantasAvulsas > 0 ? [{
-    descricao: "Janta (alimentação)", quantidade: jantasAvulsas,
-    unitario: valorJantasAvulsas / jantasAvulsas, total: valorJantasAvulsas,
+  const independentes = financeiro.diariasIndependentes ?? 0;
+  const valorIndependentes = financeiro.valorDiariasIndependentes ?? 0;
+  const linhasIndependentes: LinhaRefeicao[] = independentes > 0 ? [{
+    descricao: "Diária", quantidade: independentes,
+    unitario: valorIndependentes / independentes, total: valorIndependentes,
   }] : [];
+  if (inteiras <= 0 && meias <= 0) {
+    if (jantasAvulsas > 0) linhasIndependentes.push({
+      descricao: "Janta (alimentação)", quantidade: jantasAvulsas,
+      unitario: valorJantasAvulsas / jantasAvulsas, total: valorJantasAvulsas,
+    });
+    return linhasIndependentes;
+  }
   const unitInteira = inteiras > 0 ? financeiro.valorDiariasInteiras / inteiras : null;
   const almoco = (meias > 0 ? financeiro.valorMeiasDiarias / meias : null)
     ?? (tarifa ? tarifa.valor_meia_diaria : null)
     ?? (unitInteira !== null ? unitInteira / 2 : null);
   if (almoco === null || !Number.isFinite(almoco) || almoco < 0) return [];
-  const linhas: LinhaRefeicao[] = [{
+  const linhas: LinhaRefeicao[] = [...linhasIndependentes, {
     descricao: "Almoço (alimentação)",
     quantidade: inteiras + meias,
     unitario: almoco,
@@ -168,7 +179,7 @@ export function calcularValoresPeriodo(
     const valorDiariaUsd = Number.isFinite(apontamento.diaria_valor_usd) && (apontamento.diaria_valor_usd ?? 0) > 0 ? apontamento.diaria_valor_usd! : 0;
     const valorDiaria = diariaEmUsd
       ? valorDiariaUsd * cotacaoUsd
-      : diariaTipo === "inteira"
+      : diariaTipo === "inteira" || diariaTipo === "diaria"
         ? (tarifa?.valor_diaria_inteira ?? 0)
         : diariaTipo === "meia"
           ? (tarifa?.valor_meia_diaria ?? 0)
@@ -193,6 +204,8 @@ export function calcularValoresPeriodo(
     acc.meiasDiarias += diariaTipo === "meia" ? 1 : 0;
     acc.jantasAvulsas = (acc.jantasAvulsas ?? 0) + (diariaTipo === "janta" ? 1 : 0);
     acc.valorJantasAvulsas = (acc.valorJantasAvulsas ?? 0) + (diariaTipo === "janta" ? valorDiaria : 0);
+    acc.diariasIndependentes = (acc.diariasIndependentes ?? 0) + (diariaTipo === "diaria" ? 1 : 0);
+    acc.valorDiariasIndependentes = (acc.valorDiariasIndependentes ?? 0) + (diariaTipo === "diaria" ? valorDiaria : 0);
     acc.valorTrabalho += (quantidades.trabalho / 60) * (tarifa?.valor_hora_trabalhada ?? 0);
     acc.valorViagem += (quantidades.viagem / 60) * (tarifa?.valor_hora_viagem ?? 0);
     acc.valorKm += quantidades.km * (tarifa?.valor_km ?? 0);
@@ -210,6 +223,8 @@ export function calcularValoresPeriodo(
     meiasDiarias: 0,
     jantasAvulsas: 0,
     valorJantasAvulsas: 0,
+    diariasIndependentes: 0,
+    valorDiariasIndependentes: 0,
     valorTrabalho: 0,
     valorViagem: 0,
     valorKm: 0,

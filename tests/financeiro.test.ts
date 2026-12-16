@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, valorDiariaUsdInicial, valorVigente, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, rotuloDiariaTipo, valorDiariaUsdInicial, valorVigente, type ValorVigencia } from "@/lib/financeiro";
 import { calcularTotaisOrcamento } from "@/lib/orcamentos";
-import { selecionarRefeicao } from "@/lib/refeicoes";
+import { selecionarDiaria, selecionarRefeicao } from "@/lib/refeicoes";
 
 const tarifa = (vigencia: string, hora: number, created_at = "2026-01-01"): ValorVigencia => ({
   id: vigencia, vigencia, valor_hora_trabalhada: hora, valor_hora_viagem: 50,
@@ -171,6 +171,28 @@ describe("Almoço e janta das diárias", () => {
     expect(selecionarRefeicao("inteira", "janta", false)).toBe("meia");
     expect(selecionarRefeicao("janta", "janta", false)).toBe("nenhuma");
     expect(selecionarRefeicao("meia", "almoco", false)).toBe("nenhuma");
+  });
+
+  test("Diária é exclusiva e Almoço ou Janta a desmarcam", () => {
+    expect(selecionarDiaria(true)).toBe("diaria");
+    expect(selecionarDiaria(false)).toBe("nenhuma");
+    expect(selecionarRefeicao("diaria", "almoco", true)).toBe("meia");
+    expect(selecionarRefeicao("diaria", "janta", true)).toBe("janta");
+  });
+
+  test("Diária usa a tarifa inteira em R$ sem mudar as refeições antigas", () => {
+    const valores = [{ ...tarifa("2026-01-01", 100), valor_diaria_inteira: 150, valor_meia_diaria: 60 }];
+    const total = calcularValoresPeriodo([{ data: "2026-01-01", diaria_tipo: "diaria" }], valores);
+    expect(total).toMatchObject({ diariasInteiras: 0, meiasDiarias: 0, diariasIndependentes: 1, valorDiariasIndependentes: 150, valorDiarias: 150, totalGeral: 150 });
+    expect(linhasRefeicoes(total, valores[0])).toEqual([{ descricao: "Diária", quantidade: 1, unitario: 150, total: 150 }]);
+    expect(rotuloDiariaTipo("diaria")).toBe("Diária");
+    expect(rotuloDiariaTipo("inteira")).toBe("Almoço + Janta");
+  });
+
+  test("Diária em US$ usa o valor do apontamento e a cotação do relatório", () => {
+    const total = calcularValoresPeriodo([{ data: "2026-01-01", diaria_tipo: "diaria", diaria_moeda: "USD", diaria_valor_usd: 45 }], [tarifa("2026-01-01", 100)], { cotacaoUsd: 5.5, cotacaoData: "2026-01-01" });
+    expect(total).toMatchObject({ diariasIndependentes: 1, valorDiariasIndependentes: 247.5, valorDiarias: 247.5, totalGeral: 247.5 });
+    expect(total.diariasUsd).toEqual([{ data: "2026-01-01", tipo: "diaria", valor_usd: 45, cotacao_usd: 5.5, valor_brl: 247.5 }]);
   });
 
   test("janta sozinha usa a tarifa de janta e aparece sem almoço no relatório", () => {
