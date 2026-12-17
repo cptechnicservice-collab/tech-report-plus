@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatDateBR, formatMinutes, normalizeTime, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
 import { apontamentoAlterado } from "@/components/ApontamentoForm";
-import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, rotuloDiariaTipo, temDiariaUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
+import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temDiariaUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
+import { resumirDiariasUsd } from "@/lib/diarias-resumo";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
@@ -265,8 +266,7 @@ function Relatorio() {
   const descontoSalvo = relatorioEmEdicao?.desconto ?? 0;
   const totalRelatorio = Math.max(0, financeiros.totalGeral + totalPecas + totalDespesasSalvas - descontoSalvo);
   const diariasUsd = financeiros.diariasUsd ?? [];
-  const totalDiariasUsd = diariasUsd.reduce((total, linha) => total + linha.valor_usd, 0);
-  const totalDiariasBrl = diariasUsd.reduce((total, linha) => total + linha.valor_brl, 0);
+  const resumoDiarias = resumirDiariasUsd(diariasUsd);
 
   const pecasValidas = pecasSelecionadas.every((item) => typeof item.quantidade === "number" && item.quantidade > 0);
   const prepararAtualizacao = useCallback(async (automatico = false) => {
@@ -583,15 +583,17 @@ function Relatorio() {
         </div>
         {!cotacaoValida ? <p className="text-sm font-medium text-destructive">Informe uma cotação maior que zero e sua data para salvar ou gerar o PDF.</p> : null}
         <div className="space-y-2 rounded-xl bg-secondary p-3">
-          <p className="text-sm font-semibold">Conversão de diárias em dólar</p>
-          <ul className="divide-y divide-border">
-            {diariasUsd.map((linha, index) => <li key={`${linha.data}-${linha.tipo}-${index}`} className="py-2 text-sm first:pt-0 last:pb-0">
-              <div className="flex items-center justify-between gap-3"><span>{formatDateBR(linha.data)} · {rotuloDiariaTipo(linha.tipo)}</span><strong className="shrink-0 tabular-nums">{formatCurrency(linha.valor_brl)}</strong></div>
-              <p className="text-xs text-muted-foreground tabular-nums">{formatUsd(linha.valor_usd)} × {formatCotacaoUsd(linha.cotacao_usd)}</p>
-            </li>)}
-          </ul>
-          <p className="border-t border-border pt-2 text-sm font-semibold tabular-nums">Total {formatUsd(totalDiariasUsd)} × {formatCotacaoUsd(cotacaoUsdNumero ?? 0)} = {formatCurrency(totalDiariasBrl)}</p>
-          {cotacaoValida ? <p className="text-xs text-muted-foreground">Cotação utilizada: US$ 1,00 = R$ {formatCotacaoUsd(cotacaoUsdNumero ?? 0)} em {formatDateBR(cotacaoData)}</p> : null}
+          <p className="text-sm font-semibold">DIÁRIAS EM DÓLAR</p>
+          <p className="text-xs text-muted-foreground">Dias: {resumoDiarias.dias} ({resumoDiarias.quantidadeDias} {resumoDiarias.quantidadeDias === 1 ? "dia" : "dias"})</p>
+          {resumoDiarias.grupos.map((grupo) => <div key={grupo.valorUsd} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm tabular-nums">
+            <span className="min-w-0">{grupo.quantidade} × {formatUsd(grupo.valorUsd)}</span><span>= {formatUsd(grupo.subtotalUsd)}</span>
+          </div>)}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-xs tabular-nums">
+            <span className="min-w-0">Cotação {cotacaoData ? formatDateBR(cotacaoData) : "não informada"}</span><span>× R$ {formatCotacaoUsd(cotacaoUsdNumero ?? 0)}</span>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border pt-2 text-sm font-bold tabular-nums">
+            <span className="min-w-0">Total em reais</span><span>= {formatCurrency(resumoDiarias.totalBrl)}</span>
+          </div>
         </div>
       </Section> : null}
       {clienteId === "all" ? (

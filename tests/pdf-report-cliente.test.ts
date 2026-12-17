@@ -49,7 +49,7 @@ test("PDF inclui cliente final e conversão das diárias em dólar", async () =>
   const doc = compartilhar.mock.calls[0]?.[0] as import("jspdf").jsPDF | undefined;
   const pdf = doc?.output() ?? "";
   expect(pdf).toContain("Cliente final: Cliente no Panamá");
-  expect(pdf).toContain("CONVERSÃO DE DIÁRIAS EM DÓLAR");
+  expect(pdf).toContain("DIÁRIAS EM DÓLAR");
   expect(pdf).toContain("5,4321");
   expect(pdf).toContain("244,44");
 });

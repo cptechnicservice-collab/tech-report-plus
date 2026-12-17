@@ -8,7 +8,8 @@ import {
   type ApontamentoComCliente,
   type Cliente,
 } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCotacaoUsd, formatCurrency, formatUsd, linhasRefeicoes, rotuloDiariaTipo, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCotacaoUsd, formatCurrency, formatUsd, linhasRefeicoes, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { resumirDiariasUsd } from "@/lib/diarias-resumo";
 import { ensureEmpresa, type DadosEmpresa } from "@/lib/empresa";
 import type { Orcamento } from "@/lib/orcamentos";
 import type { DespesaRelatorio } from "@/lib/relatorios";
@@ -162,32 +163,24 @@ export async function generateClientReport(
     : calcularValoresPeriodo(apontamentos, valores, conversaoDolar).diariasUsd ?? [];
   if (diariasUsd.length > 0) {
     const cotacao = conversaoDolar.cotacaoUsd ?? diariasUsd[0]?.cotacao_usd ?? 0;
-    const totalUsd = diariasUsd.reduce((total, linha) => total + linha.valor_usd, 0);
-    const totalBrl = diariasUsd.reduce((total, linha) => total + linha.valor_brl, 0);
+    const resumo = resumirDiariasUsd(diariasUsd);
     const dataCotacao = conversaoDolar.cotacaoData ? formatDateBR(conversaoDolar.cotacaoData) : "não informada";
     autoTable(doc, {
       startY: (reportTable.lastAutoTable?.finalY ?? 30) + 4,
       margin: { left: marginX, right: marginX, bottom: 24 },
       theme: "plain",
+      pageBreak: "avoid",
       styles: { font: "helvetica", fontSize: 7, cellPadding: 1.5, textColor: colors.text, lineColor: colors.hairline, lineWidth: { bottom: 0.08 } },
       headStyles: { fillColor: colors.lightBlue, textColor: colors.petroleum, fontStyle: "bold", lineColor: colors.blueLight, lineWidth: { bottom: 0.3 } },
       footStyles: { fillColor: colors.light, textColor: colors.petroleum, fontStyle: "bold", lineColor: colors.blueLight, lineWidth: { top: 0.3 } },
-      head: [
-        [{ content: "CONVERSÃO DE DIÁRIAS EM DÓLAR", colSpan: 5 }],
-        ["Data", "Tipo", "Valor US$", "Cotação", "Valor R$"],
+      head: [[{ content: "DIÁRIAS EM DÓLAR", colSpan: 2 }]],
+      body: [
+        [{ content: `Dias: ${resumo.dias} (${resumo.quantidadeDias} ${resumo.quantidadeDias === 1 ? "dia" : "dias"})`, colSpan: 2 }],
+        ...resumo.grupos.map((grupo) => [`${grupo.quantidade} × ${formatUsd(grupo.valorUsd)}`, `= ${formatUsd(grupo.subtotalUsd)}`]),
+        [`Cotação ${dataCotacao}`, `× R$ ${formatCotacaoUsd(cotacao)}`],
       ],
-      body: diariasUsd.map((linha) => [
-        formatDateBR(linha.data), rotuloDiariaTipo(linha.tipo), formatUsd(linha.valor_usd),
-        formatCotacaoUsd(linha.cotacao_usd), formatCurrency(linha.valor_brl),
-      ]),
-      foot: [
-        [{ content: `Total ${formatUsd(totalUsd)} × ${formatCotacaoUsd(cotacao)} = ${formatCurrency(totalBrl)}`, colSpan: 5, styles: { halign: "right" } }],
-        [{ content: `Cotação utilizada: US$ 1,00 = R$ ${formatCotacaoUsd(cotacao)} em ${dataCotacao}`, colSpan: 5, styles: { halign: "left", fontStyle: "normal" } }],
-      ],
-      columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 52 }, 2: { cellWidth: 34, halign: "right" }, 3: { cellWidth: 34, halign: "right" }, 4: { cellWidth: 38, halign: "right" } },
-      didParseCell: (data) => {
-        if (data.section === "head" && data.row.index === 1 && data.column.index >= 2) data.cell.styles.halign = "right";
-      },
+      foot: [["Total em reais", { content: `= ${formatCurrency(resumo.totalBrl)}`, styles: { halign: "right" } }]],
+      columnStyles: { 0: { cellWidth: 120 }, 1: { cellWidth: 66, halign: "right" } },
     });
   }
   const note = observacaoRelatorio.trim();
