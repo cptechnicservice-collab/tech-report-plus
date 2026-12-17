@@ -112,6 +112,29 @@ function clienteDaTabela(apontamento: Partial<Apontamento>, opts?: OpcoesTabela)
     ? apontamento.cliente_id : null;
 }
 
+export function textoDiariaComValor(
+  apontamento: Partial<Apontamento>,
+  valores: ValorVigencia[],
+  opts?: OpcoesTabela,
+): string {
+  const tipo = apontamento.diaria_tipo ?? "nenhuma";
+  const rotulo = rotuloDiariaTipo(tipo);
+  if (!["meia", "janta", "inteira", "diaria"].includes(tipo)) return rotulo;
+  if (apontamento.diaria_moeda === "USD") {
+    const valor = apontamento.diaria_valor_usd;
+    return typeof valor === "number" && Number.isFinite(valor) && valor > 0
+      ? `${rotulo} · ${formatUsd(valor)} (convertida no relatório)` : rotulo;
+  }
+  const tarifa = valorVigente(apontamento.data ?? "", valores, clienteDaTabela(apontamento, opts));
+  if (!tarifa) return rotulo;
+  const campos = tipo === "meia" ? [tarifa.valor_meia_diaria]
+    : tipo === "janta" ? [tarifa.valor_diaria_inteira, tarifa.valor_meia_diaria]
+      : [tarifa.valor_diaria_inteira];
+  if (!campos.every((valor) => typeof valor === "number" && Number.isFinite(valor))) return rotulo;
+  const valor = calcularValoresPeriodo([apontamento], valores, opts).valorDiarias;
+  return Number.isFinite(valor) ? `${rotulo} · ${formatCurrency(valor)}` : rotulo;
+}
+
 export type LinhaRefeicao = {
   descricao: string;
   quantidade: number;

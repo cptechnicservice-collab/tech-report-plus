@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatDateBR, formatMinutes, normalizeTime, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
 import { apontamentoAlterado } from "@/components/ApontamentoForm";
-import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, rotuloDiariaTipo, temDiariaUsd, type OpcoesTabela } from "@/lib/financeiro";
+import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, rotuloDiariaTipo, temDiariaUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
@@ -551,7 +551,7 @@ function Relatorio() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{formatDateBR(apontamento.data)}</span>
                     {apontamento.cliente_final ? <span className="block text-xs text-muted-foreground">→ {apontamento.cliente_final}</span> : null}
-                    {apontamento.diaria_tipo !== "nenhuma" ? <span className="block text-xs text-muted-foreground">{rotuloDiariaTipo(apontamento.diaria_tipo)}</span> : null}
+                    {apontamento.diaria_tipo !== "nenhuma" ? <span className="block text-xs text-muted-foreground">{textoDiariaComValor(apontamento, valoresDisponiveis, { tabela: tabelaEfetiva })}</span> : null}
                     <span className="block text-xs text-muted-foreground">{apontamento.trabalho_inicio && apontamento.trabalho_fim ? `${normalizeTime(apontamento.trabalho_inicio)} – ${normalizeTime(apontamento.trabalho_fim)}` : "Sem horário"} · {formatMinutes(total.trabalho)} · {total.km} km</span>
                     {vinculo ? <span className="mt-1 block text-xs font-medium text-primary">No relatório {vinculo.numero_relatorio}</span> : null}
                   </span>
@@ -569,7 +569,7 @@ function Relatorio() {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{formatDateBR(atual.data)} {apontamentoAlterado(snapshot, atual) ? <span className="ml-1 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">alterado</span> : null}</p>
                 {(atual.cliente_final ?? snapshot.cliente_final) ? <p className="text-xs text-muted-foreground">→ {atual.cliente_final ?? snapshot.cliente_final}</p> : null}
-                {atual.diaria_tipo !== "nenhuma" ? <p className="text-xs text-muted-foreground">{rotuloDiariaTipo(atual.diaria_tipo)}</p> : null}
+                {atual.diaria_tipo !== "nenhuma" ? <p className="text-xs text-muted-foreground">{textoDiariaComValor(atual, valoresDisponiveis, { tabela: tabelaEfetiva })}</p> : null}
                 <p className="text-xs text-muted-foreground">{atual.trabalho_inicio && atual.trabalho_fim ? `${normalizeTime(atual.trabalho_inicio)} – ${normalizeTime(atual.trabalho_fim)}` : "Sem horário de trabalho"} · {formatMinutes(total.trabalho)} trabalho · {formatMinutes(total.viagem)} viagem · {total.km} km</p>
               </div><ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
             </Link></li>;

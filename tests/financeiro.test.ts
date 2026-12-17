@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, rotuloDiariaTipo, valorDiariaUsdInicial, valorVigente, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, rotuloDiariaTipo, textoDiariaComValor, valorDiariaUsdInicial, valorVigente, type ValorVigencia } from "@/lib/financeiro";
 import { calcularTotaisOrcamento } from "@/lib/orcamentos";
 import { selecionarDiaria, selecionarRefeicao } from "@/lib/refeicoes";
 
@@ -7,6 +7,42 @@ const tarifa = (vigencia: string, hora: number, created_at = "2026-01-01"): Valo
   id: vigencia, vigencia, valor_hora_trabalhada: hora, valor_hora_viagem: 50,
   valor_km: 2, valor_diaria_inteira: 100, valor_meia_diaria: 50,
   created_at, updated_at: created_at, user_id: null,
+});
+
+describe("Texto da diária com valor", () => {
+  const valores = [
+    { ...tarifa("2026-01-01", 100), valor_diaria_inteira: 330, valor_meia_diaria: 180 },
+    { ...tarifa("2026-02-01", 100), cliente_id: "cliente-a", valor_diaria_inteira: 400, valor_meia_diaria: 220 },
+  ];
+  const dia = { data: "2026-02-10", cliente_id: "cliente-a", diaria_tipo: "diaria" };
+  test.each([
+    ["diaria", "Diária · R$\u00a0330,00"],
+    ["inteira", "Almoço + Janta · R$\u00a0330,00"],
+    ["meia", "Almoço · R$\u00a0180,00"],
+    ["janta", "Janta · R$\u00a0150,00"],
+  ])("mostra a tarifa padrão para %s", (diaria_tipo, texto) => {
+    expect(textoDiariaComValor({ ...dia, diaria_tipo }, valores)).toBe(texto);
+  });
+  test("respeita a escolha do cliente, a data e a tabela do relatório", () => {
+    const especial = { ...dia, usar_valores_cliente: true };
+    expect(textoDiariaComValor(especial, valores)).toBe("Diária · R$\u00a0400,00");
+    expect(textoDiariaComValor({ ...especial, data: "2026-01-10" }, valores)).toBe("Diária · R$\u00a0330,00");
+    expect(textoDiariaComValor(especial, valores, { tabela: "padrao" })).toBe("Diária · R$\u00a0330,00");
+    expect(textoDiariaComValor(dia, valores, { tabela: "cliente" })).toBe("Diária · R$\u00a0400,00");
+  });
+  test("USD usa o valor do apontamento sem exigir cotação nem tarifa", () => {
+    expect(textoDiariaComValor({ ...dia, diaria_moeda: "USD", diaria_valor_usd: 45 }, []))
+      .toBe("Diária · US$\u00a045,00 (convertida no relatório)");
+  });
+  test("sem valor determinável mantém somente o rótulo", () => {
+    expect(textoDiariaComValor(dia, [])).toBe("Diária");
+    expect(textoDiariaComValor({ ...dia, data: "2025-12-31" }, valores)).toBe("Diária");
+    for (const diaria_valor_usd of [null, 0, NaN]) {
+      expect(textoDiariaComValor({ ...dia, diaria_moeda: "USD", diaria_valor_usd }, valores)).toBe("Diária");
+    }
+    expect(textoDiariaComValor(dia, [{ ...valores[0]!, valor_diaria_inteira: NaN }])).toBe("Diária");
+    expect(textoDiariaComValor({ ...dia, diaria_tipo: "nenhuma" }, valores)).toBe("nenhuma");
+  });
 });
 
 describe("Tarifas e totais financeiros", () => {
