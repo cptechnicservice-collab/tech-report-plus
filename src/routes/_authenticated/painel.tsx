@@ -21,6 +21,7 @@ import {
 } from "@/lib/apontamentos";
 import { relatoriosConfirmados, fetchRelatoriosSalvos } from "@/lib/relatorios";
 import { chavePeriodoPainel, registrosDoPeriodo, saldoDoPeriodo, type EscalaPainel } from "@/lib/painel-periodo";
+import { caixaDoMes, type CaixaItem } from "@/lib/caixa-do-mes";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -73,17 +74,42 @@ function seloRecente(a: ApontamentoComCliente) {
   return formatDuracao(0);
 }
 
+function LinhaCaixa({ item }: { item: CaixaItem }) {
+  const classeStatus = item.status === "Recebido"
+    ? "bg-success/15 text-success"
+    : item.status === "Atrasado"
+      ? "bg-destructive/15 text-destructive"
+      : item.status === "Previsto" ? "bg-info/15 text-info" : "bg-muted text-muted-foreground";
+  return (
+    <li>
+      <Link to="/relatorios-salvos" search={{ abrir: item.relatorio.id }} className="press flex min-h-14 items-center gap-2 py-2.5">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{item.relatorio.cliente_nome}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{item.data ? formatDateBR(item.data) : "Sem data prevista"} · {item.descricao}</span>
+        </span>
+        <span className="shrink-0 text-right">
+          <span className="block text-sm font-bold tabular-nums">{formatCurrency(item.valor)}</span>
+          <span className={`mt-0.5 inline-flex rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${classeStatus}`}>{item.status}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </Link>
+    </li>
+  );
+}
+
 function Resumo() {
   const { data: empresa } = useQuery({ queryKey: ["dados-empresa"], queryFn: fetchEmpresa });
   const hoje = todayISO();
   const [mes, setMes] = useState(() => todayISO().slice(0, 7));
   const [escala, setEscala] = useState<EscalaPainel>("mes");
+  const [caixaAberto, setCaixaAberto] = useState(false);
   const chavePeriodo = chavePeriodoPainel(mes, escala);
   const { data: apontamentos = [], isLoading } = useQuery({
     queryKey: ["apontamentos"],
     queryFn: fetchApontamentos,
   });
   const { data: relatorios = [] } = useQuery({ queryKey: ["relatorios-salvos"], queryFn: fetchRelatoriosSalvos, select: relatoriosConfirmados });
+  const caixa = useMemo(() => caixaDoMes(relatorios, mes, hoje), [relatorios, mes, hoje]);
 
   const doPeriodo = useMemo(
     () => registrosDoPeriodo(apontamentos, chavePeriodo),
@@ -135,6 +161,11 @@ function Resumo() {
     });
   }, [mes, doPeriodo, escala]);
   const maximoDia = Math.max(1, ...barras.map((item) => item.minutos + item.viagem));
+  const gruposCaixa = [
+    { titulo: "Recebido no mês", itens: caixa.recebido.itens, dica: "" },
+    { titulo: "Previsto ainda no mês", itens: caixa.previsto.itens, dica: "" },
+    { titulo: "Sem data prevista", itens: caixa.semData.itens, dica: "Defina uma data para acompanhar o recebimento." },
+  ];
 
   return (
     <PageShell
@@ -181,6 +212,33 @@ function Resumo() {
           <div className="min-w-0 px-2 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">Rodados</p><p className="font-display mt-2 text-base font-bold tabular-nums">{totais.km.toLocaleString("pt-BR")} <span className="text-[10px] font-medium">km</span></p></div>
           <div className="min-w-0 px-1 text-center"><p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-hero-label">A receber</p><p className="font-display mt-2 break-words text-sm font-bold text-money tabular-nums">{formatCurrency(aReceber)}</p></div>
         </div>
+      </section>
+      <section className="ios-group overflow-hidden" aria-label="Caixa do mês">
+        <button type="button" className="w-full p-4 text-left" aria-expanded={caixaAberto} aria-controls="caixa-do-mes-detalhes" onClick={() => setCaixaAberto((aberto) => !aberto)}>
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-icon-bg text-primary"><CircleDollarSign className="h-5 w-5" /></span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 className="text-sm font-semibold">Caixa de {nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1)}</h2>
+                {caixa.previsto.atrasados > 0 ? <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[0.65rem] font-semibold text-destructive">{caixa.previsto.atrasados} atrasado{caixa.previsto.atrasados === 1 ? "" : "s"}</span> : null}
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground">Por datas de pagamento e vencimento</p>
+            </div>
+            <ChevronRight className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${caixaAberto ? "rotate-90" : ""}`} />
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="min-w-0"><span className="block min-h-8 text-[10px] font-medium leading-tight text-muted-foreground">Recebido no mês</span><strong className="mt-1 block text-[13px] text-success tabular-nums sm:text-base">{formatCurrency(caixa.recebido.total)}</strong></div>
+            <div className="min-w-0"><span className="block min-h-8 text-[10px] font-medium leading-tight text-muted-foreground">Previsto ainda no mês</span><strong className="mt-1 block text-[13px] text-info tabular-nums sm:text-base">{formatCurrency(caixa.previsto.total)}</strong></div>
+            <div className="min-w-0"><span className="block min-h-8 text-[10px] font-medium leading-tight text-muted-foreground">Sem data prevista</span><strong className="mt-1 block text-[13px] text-muted-foreground tabular-nums sm:text-base">{formatCurrency(caixa.semData.total)}</strong></div>
+          </div>
+        </button>
+        {caixaAberto ? <div id="caixa-do-mes-detalhes" className="border-t border-border px-4 pb-3">
+          {gruposCaixa.map((grupo) => <div key={grupo.titulo} className="mt-3">
+            <p className="text-xs font-semibold uppercase text-muted-foreground">{grupo.titulo} · {grupo.itens.length}</p>
+            {grupo.dica ? <p className="mt-1 text-xs text-muted-foreground">{grupo.dica}</p> : null}
+            {grupo.itens.length > 0 ? <ul className="divide-y divide-border">{grupo.itens.map((item) => <LinhaCaixa key={`${item.relatorio.id}-${item.parcela?.id ?? item.descricao}`} item={item} />)}</ul> : <p className="py-2 text-xs text-muted-foreground">Nenhum item.</p>}
+          </div>)}
+        </div> : null}
       </section>
       <Button asChild className="h-[76px] w-full justify-start gap-3 rounded-[24px] px-4 shadow-glow">
         <Link to="/novo" search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined }}><span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-primary-foreground/18"><Plus className="size-6!" /></span><span className="font-display flex-1 text-left text-base font-bold">Novo apontamento</span><ChevronRight className="size-6!" /></Link>
