@@ -184,6 +184,27 @@ describe("Diárias em dólar", () => {
   });
 });
 
+describe("Despesas em dólar", () => {
+  test("converte pedágio e outras despesas com a cotação e guarda cada detalhe", () => {
+    const total = calcularValoresPeriodo([{ data: "2026-02-03", despesas_moeda: "USD", pedagio: 10,
+      outras_despesas: 5, outras_despesas_descricao: "Uber" }], [], { cotacaoUsd: 5.5, cotacaoData: "2026-02-03" });
+    expect(total).toMatchObject({ pedagios: 55, outrasDespesas: 27.5, totalGeral: 82.5 });
+    expect(total.despesasUsd).toEqual([
+      { data: "2026-02-03", descricao: "Pedágio", valor_usd: 10, cotacao_usd: 5.5, valor_brl: 55 },
+      { data: "2026-02-03", descricao: "Uber", valor_usd: 5, cotacao_usd: 5.5, valor_brl: 27.5 },
+    ]);
+  });
+
+  test("exige cotação só com despesa USD e preserva o total antigo em reais", () => {
+    const despesaUsd = [{ despesas_moeda: "USD", pedagio: 10 }];
+    expect(cotacaoDiariasUsdValida(despesaUsd, null, null)).toBe(false);
+    expect(cotacaoDiariasUsdValida(despesaUsd, 5.5, "2026-02-03")).toBe(true);
+    expect(cotacaoDiariasUsdValida([{ despesas_moeda: "BRL", pedagio: 10 }], null, null)).toBe(true);
+    expect(cotacaoDiariasUsdValida([{ despesas_moeda: "USD", pedagio: 0 }], null, null)).toBe(true);
+    expect(calcularValoresPeriodo([{ pedagio: 10, outras_despesas: 5 }], []).totalGeral).toBe(15);
+  });
+});
+
 describe("Descontos do orçamento", () => {
   const itens = [{ tipo: "produto" as const, quantidade: 2, valor_unitario: 100 }, { tipo: "servico" as const, quantidade: 1.5, valor_unitario: 100 }];
   test("separa produtos/serviços e aplica desconto fixo", () => {

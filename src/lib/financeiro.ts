@@ -25,6 +25,14 @@ export type DiariaUsdDetalhe = {
   valor_brl: number;
 };
 
+export type DespesaUsdDetalhe = {
+  data: string;
+  descricao: string;
+  valor_usd: number;
+  cotacao_usd: number;
+  valor_brl: number;
+};
+
 export type TotaisFinanceiros = {
   horasTrabalhadas: number;
   horasViagem: number;
@@ -45,6 +53,7 @@ export type TotaisFinanceiros = {
   outrasDespesas: number;
   totalGeral: number;
   diariasUsd?: DiariaUsdDetalhe[];
+  despesasUsd?: DespesaUsdDetalhe[];
 };
 
 export const formatCurrency = (value: number) =>
@@ -80,6 +89,22 @@ export function temDiariaUsd(apontamentos: Array<Partial<Apontamento>>): boolean
   return apontamentos.some((item) => item.diaria_moeda === "USD" && Boolean(item.diaria_tipo) && item.diaria_tipo !== "nenhuma");
 }
 
+export function temDespesaUsd(apontamentos: Array<Partial<Apontamento>>): boolean {
+  return apontamentos.some((item) => item.despesas_moeda === "USD"
+    && [item.pedagio, item.outras_despesas].some((valor) => typeof valor === "number" && Number.isFinite(valor) && valor > 0));
+}
+
+export function temValorUsd(apontamentos: Array<Partial<Apontamento>>): boolean {
+  return temDiariaUsd(apontamentos) || temDespesaUsd(apontamentos);
+}
+
+export function textoDespesasUsd(apontamento: Partial<Apontamento>): string | null {
+  if (apontamento.despesas_moeda !== "USD") return null;
+  const total = [apontamento.pedagio, apontamento.outras_despesas]
+    .reduce<number>((soma, valor) => soma + (typeof valor === "number" && Number.isFinite(valor) && valor > 0 ? valor : 0), 0);
+  return total > 0 ? `Despesas · ${formatUsd(total)} (convertida no relatório)` : null;
+}
+
 export function valorDiariaUsdInicial(input: {
   data: string;
   valores: ValorVigencia[];
@@ -103,7 +128,7 @@ export function cotacaoDiariasUsdValida(
   cotacaoUsd?: number | null,
   cotacaoData?: string | null,
 ): boolean {
-  if (!temDiariaUsd(apontamentos)) return true;
+  if (!temValorUsd(apontamentos)) return true;
   return Number.isFinite(cotacaoUsd) && (cotacaoUsd ?? 0) > 0 && Boolean(cotacaoData && /^\d{4}-\d{2}-\d{2}$/.test(cotacaoData));
 }
 
@@ -235,8 +260,29 @@ export function calcularValoresPeriodo(
     acc.valorDiariasInteiras += diariaTipo === "inteira" ? valorDiaria : 0;
     acc.valorMeiasDiarias += diariaTipo === "meia" ? valorDiaria : 0;
     acc.valorDiarias += valorDiaria;
-    acc.pedagios += Number.isFinite(apontamento.pedagio) ? (apontamento.pedagio ?? 0) : 0;
-    acc.outrasDespesas += Number.isFinite(apontamento.outras_despesas) ? (apontamento.outras_despesas ?? 0) : 0;
+    const pedagio = Number.isFinite(apontamento.pedagio) ? (apontamento.pedagio ?? 0) : 0;
+    const outrasDespesas = Number.isFinite(apontamento.outras_despesas) ? (apontamento.outras_despesas ?? 0) : 0;
+    if (apontamento.despesas_moeda === "USD") {
+      acc.pedagios += pedagio * cotacaoUsd;
+      acc.outrasDespesas += outrasDespesas * cotacaoUsd;
+      acc.despesasUsd = acc.despesasUsd ?? [];
+      for (const despesa of [
+        { descricao: "Pedágio", valor: pedagio },
+        { descricao: apontamento.outras_despesas_descricao?.trim() || "Outras despesas", valor: outrasDespesas },
+      ]) {
+        if (despesa.valor === 0) continue;
+        acc.despesasUsd.push({
+          data: apontamento.data ?? "",
+          descricao: despesa.descricao,
+          valor_usd: despesa.valor,
+          cotacao_usd: cotacaoUsd,
+          valor_brl: despesa.valor * cotacaoUsd,
+        });
+      }
+    } else {
+      acc.pedagios += pedagio;
+      acc.outrasDespesas += outrasDespesas;
+    }
     return acc;
   }, {
     horasTrabalhadas: 0,
@@ -258,6 +304,7 @@ export function calcularValoresPeriodo(
     outrasDespesas: 0,
     totalGeral: 0,
     diariasUsd: [],
+    despesasUsd: [],
   });
 
   total.totalGeral = total.valorTrabalho + total.valorViagem + total.valorKm +

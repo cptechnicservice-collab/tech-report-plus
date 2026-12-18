@@ -32,6 +32,11 @@ describe("Validações de salvamento", () => {
     expect(() => assertApontamentoValid({ diaria_tipo: "diaria", diaria_moeda: "USD", diaria_valor_usd: 45 })).not.toThrow();
     expect(() => assertApontamentoValid({ diaria_tipo: "nenhuma", diaria_moeda: "BRL", diaria_valor_usd: null })).not.toThrow();
   });
+  test("despesas aceitam real ou dólar e mantêm real como compatibilidade", () => {
+    expect(() => assertApontamentoValid({ despesas_moeda: "USD", pedagio: 10, outras_despesas: 5 })).not.toThrow();
+    expect(() => assertApontamentoValid({ despesas_moeda: "BRL", pedagio: 10 })).not.toThrow();
+    expect(() => assertApontamentoValid({ despesas_moeda: "EUR", pedagio: 10 })).toThrow();
+  });
   test("odômetro final nunca pode retroceder", () => {
     expect(() => assertApontamentoValid({ km_inicial: 200, km_final: 199 })).toThrow("KM final");
     expect(validarApontamento({ km_inicial: 200, km_final: 199 }).kmInvalido).toBe(true);

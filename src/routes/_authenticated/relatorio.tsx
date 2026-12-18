@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatDateBR, formatMinutes, normalizeTime, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
 import { apontamentoAlterado } from "@/components/ApontamentoForm";
-import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temDiariaUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
+import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temValorUsd, textoDespesasUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
 import { resumirDiariasUsd } from "@/lib/diarias-resumo";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
@@ -228,12 +228,12 @@ function Relatorio() {
 
   const totais = somarTotais(filtrados);
   const cotacaoUsdNumero = cotacaoUsd && /^\d*[,.]?\d{0,4}$/.test(cotacaoUsd) && /\d/.test(cotacaoUsd) ? Number(cotacaoUsd.replace(",", ".")) : null;
-  const temDiariaDolar = temDiariaUsd(filtrados);
+  const temValorDolar = temValorUsd(filtrados);
   const cotacaoValida = cotacaoDiariasUsdValida(filtrados, cotacaoUsdNumero, cotacaoData);
-  const financeiros = useMemo(() => relatorioEmEdicao && !temDiariaDolar
+  const financeiros = useMemo(() => relatorioEmEdicao && !temValorDolar
     ? relatorioEmEdicao.financeiro_snapshot
     : calcularValoresPeriodo(filtrados, valoresDisponiveis, { tabela: tabelaEfetiva, cotacaoUsd: cotacaoUsdNumero, cotacaoData }),
-  [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao, temDiariaDolar, cotacaoUsdNumero, cotacaoData]);
+  [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao, temValorDolar, cotacaoUsdNumero, cotacaoData]);
   const pecasDosApontamentos = useMemo(() => {
     if (relatorioEmEdicao) return [];
     const ids = new Set(filtrados.map((item) => item.id));
@@ -266,7 +266,8 @@ function Relatorio() {
   const descontoSalvo = relatorioEmEdicao?.desconto ?? 0;
   const totalRelatorio = Math.max(0, financeiros.totalGeral + totalPecas + totalDespesasSalvas - descontoSalvo);
   const diariasUsd = financeiros.diariasUsd ?? [];
-  const resumoDiarias = resumirDiariasUsd(diariasUsd);
+  const despesasUsd = financeiros.despesasUsd ?? [];
+  const resumoDiarias = resumirDiariasUsd(diariasUsd, despesasUsd);
 
   const pecasValidas = pecasSelecionadas.every((item) => typeof item.quantidade === "number" && item.quantidade > 0);
   const prepararAtualizacao = useCallback(async (automatico = false) => {
@@ -382,8 +383,8 @@ function Relatorio() {
         valores_snapshot: structuredClone(valoresParaSalvar),
         pecas_snapshot: structuredClone(pecasParaSalvar()),
         financeiro_snapshot: structuredClone(financeiros),
-        cotacao_usd: temDiariaDolar ? cotacaoUsdNumero : null,
-        cotacao_data: temDiariaDolar ? cotacaoData : null,
+        cotacao_usd: temValorDolar ? cotacaoUsdNumero : null,
+        cotacao_data: temValorDolar ? cotacaoData : null,
         observacao_relatorio: relatorioEmEdicao?.observacao_relatorio ?? "",
         despesas_snapshot: relatorioEmEdicao?.despesas_snapshot ?? [],
         total_despesas: relatorioEmEdicao?.total_despesas ?? 0,
@@ -552,6 +553,7 @@ function Relatorio() {
                     <span className="block text-sm font-medium">{formatDateBR(apontamento.data)}</span>
                     {apontamento.cliente_final ? <span className="block text-xs text-muted-foreground">→ {apontamento.cliente_final}</span> : null}
                     {apontamento.diaria_tipo !== "nenhuma" ? <span className="block text-xs text-muted-foreground">{textoDiariaComValor(apontamento, valoresDisponiveis, { tabela: tabelaEfetiva })}</span> : null}
+                    {textoDespesasUsd(apontamento) ? <span className="block text-xs text-muted-foreground">{textoDespesasUsd(apontamento)}</span> : null}
                     <span className="block text-xs text-muted-foreground">{apontamento.trabalho_inicio && apontamento.trabalho_fim ? `${normalizeTime(apontamento.trabalho_inicio)} – ${normalizeTime(apontamento.trabalho_fim)}` : "Sem horário"} · {formatMinutes(total.trabalho)} · {total.km} km</span>
                     {vinculo ? <span className="mt-1 block text-xs font-medium text-primary">No relatório {vinculo.numero_relatorio}</span> : null}
                   </span>
@@ -570,24 +572,31 @@ function Relatorio() {
                 <p className="text-sm font-medium">{formatDateBR(atual.data)} {apontamentoAlterado(snapshot, atual) ? <span className="ml-1 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">alterado</span> : null}</p>
                 {(atual.cliente_final ?? snapshot.cliente_final) ? <p className="text-xs text-muted-foreground">→ {atual.cliente_final ?? snapshot.cliente_final}</p> : null}
                 {atual.diaria_tipo !== "nenhuma" ? <p className="text-xs text-muted-foreground">{textoDiariaComValor(atual, valoresDisponiveis, { tabela: tabelaEfetiva })}</p> : null}
+                {textoDespesasUsd(atual) ? <p className="text-xs text-muted-foreground">{textoDespesasUsd(atual)}</p> : null}
                 <p className="text-xs text-muted-foreground">{atual.trabalho_inicio && atual.trabalho_fim ? `${normalizeTime(atual.trabalho_inicio)} – ${normalizeTime(atual.trabalho_fim)}` : "Sem horário de trabalho"} · {formatMinutes(total.trabalho)} trabalho · {formatMinutes(total.viagem)} viagem · {total.km} km</p>
               </div><ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
             </Link></li>;
           })}
         </ul> : null}
       </Section>
-      {temDiariaDolar ? <Section title="Cotação do dólar" hint="obrigatória">
+      {temValorDolar ? <Section title="Cotação do dólar" hint="obrigatória">
         <div className="grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2">
           <FloatingInput id="cotacao-usd" label="US$ 1 = R$" inputMode="decimal" value={cotacaoUsd} onChange={(event) => { if (/^\d*[,.]?\d{0,4}$/.test(event.target.value)) setCotacaoUsd(event.target.value); }} />
           <FloatingInput id="cotacao-data" label="Data da cotação" type="date" value={cotacaoData} onChange={(event) => setCotacaoData(event.target.value)} />
         </div>
         {!cotacaoValida ? <p className="text-sm font-medium text-destructive">Informe uma cotação maior que zero e sua data para salvar ou gerar o PDF.</p> : null}
         <div className="space-y-2 rounded-xl bg-secondary p-3">
-          <p className="text-sm font-semibold">DIÁRIAS EM DÓLAR</p>
-          <p className="text-xs text-muted-foreground">Dias: {resumoDiarias.dias} ({resumoDiarias.quantidadeDias} {resumoDiarias.quantidadeDias === 1 ? "dia" : "dias"})</p>
+          <p className="text-sm font-semibold">{despesasUsd.length > 0 ? "VALORES EM DÓLAR" : "DIÁRIAS EM DÓLAR"}</p>
+          {diariasUsd.length > 0 ? <p className="text-xs text-muted-foreground">Dias: {resumoDiarias.dias} ({resumoDiarias.quantidadeDias} {resumoDiarias.quantidadeDias === 1 ? "dia" : "dias"})</p> : null}
           {resumoDiarias.grupos.map((grupo) => <div key={grupo.valorUsd} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm tabular-nums">
             <span className="min-w-0">{grupo.quantidade} × {formatUsd(grupo.valorUsd)}</span><span>= {formatUsd(grupo.subtotalUsd)}</span>
           </div>)}
+          {despesasUsd.length > 0 ? <>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm tabular-nums">
+              <span className="min-w-0 break-words">Despesas ({resumoDiarias.descricaoDespesas || "pedágio e outras"})</span><span>= {formatUsd(resumoDiarias.despesasUsd)}</span>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm font-medium tabular-nums"><span>Subtotal</span><span>= {formatUsd(resumoDiarias.subtotalUsd)}</span></div>
+          </> : null}
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-xs tabular-nums">
             <span className="min-w-0">Cotação {cotacaoData ? formatDateBR(cotacaoData) : "não informada"}</span><span>× R$ {formatCotacaoUsd(cotacaoUsdNumero ?? 0)}</span>
           </div>

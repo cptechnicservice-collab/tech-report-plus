@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Check, ChevronRight, Clock, Copy, FileText, MapPin, Search, UserRound, X } from "lucide-react";
 import { formatDuracao } from "@/lib/duracao-format";
-import { calcularValorApontamento, formatCurrency, textoDiariaComValor } from "@/lib/financeiro";
+import { calcularValorApontamento, formatCurrency, formatUsd, textoDiariaComValor } from "@/lib/financeiro";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 
 import { PageShell } from "@/components/PageShell";
@@ -373,8 +373,11 @@ function Historico() {
                                   ["Refeições", valor.financeiro.valorDiarias],
                                   ["Despesas", valor.financeiro.pedagios + valor.financeiro.outrasDespesas],
                                   ["Peças", valor.totalPecas],
-                                ].map(([rotulo, quantia]) => typeof quantia === "number" && quantia > 0
-                                  ? <span key={rotulo}>{rotulo} {formatCurrency(quantia)}</span> : null)}
+                                ].map(([rotulo, quantia]) => typeof quantia === "number" && (quantia > 0
+                                  || (rotulo === "Despesas" && a.despesas_moeda === "USD" && (a.pedagio ?? 0) + (a.outras_despesas ?? 0) > 0))
+                                  ? <span key={rotulo}>{rotulo} {rotulo === "Despesas" && a.despesas_moeda === "USD"
+                                    ? `${formatUsd((a.pedagio ?? 0) + (a.outras_despesas ?? 0))} (convertida no relatório)`
+                                    : formatCurrency(quantia)}</span> : null)}
                               </p>
                               {!valor.tarifaDisponivel ? <p className="mt-1 text-xs text-muted-foreground">Sem tarifa para esta data: total parcial.</p> : null}
                             </> : null}

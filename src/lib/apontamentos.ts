@@ -49,6 +49,7 @@ export type Apontamento = {
   diaria_tipo: string;
   diaria_moeda?: string | null;
   diaria_valor_usd?: number | null;
+  despesas_moeda?: string | null;
   pedagio: number | null;
   outras_despesas: number | null;
   outras_despesas_descricao: string | null;

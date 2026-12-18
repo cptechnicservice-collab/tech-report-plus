@@ -158,12 +158,12 @@ export async function generateClientReport(
   drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX, clienteFinalComum ? 76 : 70);
 
   const reportTable = doc as typeof doc & { lastAutoTable?: { finalY: number } };
-  const diariasUsd = financial.diariasUsd?.length
-    ? financial.diariasUsd
-    : calcularValoresPeriodo(apontamentos, valores, conversaoDolar).diariasUsd ?? [];
-  if (diariasUsd.length > 0) {
-    const cotacao = conversaoDolar.cotacaoUsd ?? diariasUsd[0]?.cotacao_usd ?? 0;
-    const resumo = resumirDiariasUsd(diariasUsd);
+  const calculadoUsd = calcularValoresPeriodo(apontamentos, valores, conversaoDolar);
+  const diariasUsd = financial.diariasUsd?.length ? financial.diariasUsd : calculadoUsd.diariasUsd ?? [];
+  const despesasUsd = financial.despesasUsd?.length ? financial.despesasUsd : calculadoUsd.despesasUsd ?? [];
+  if (diariasUsd.length > 0 || despesasUsd.length > 0) {
+    const cotacao = conversaoDolar.cotacaoUsd ?? diariasUsd[0]?.cotacao_usd ?? despesasUsd[0]?.cotacao_usd ?? 0;
+    const resumo = resumirDiariasUsd(diariasUsd, despesasUsd);
     const dataCotacao = conversaoDolar.cotacaoData ? formatDateBR(conversaoDolar.cotacaoData) : "não informada";
     autoTable(doc, {
       startY: (reportTable.lastAutoTable?.finalY ?? 30) + 4,
@@ -173,10 +173,14 @@ export async function generateClientReport(
       styles: { font: "helvetica", fontSize: 7, cellPadding: 1.5, textColor: colors.text, lineColor: colors.hairline, lineWidth: { bottom: 0.08 } },
       headStyles: { fillColor: colors.lightBlue, textColor: colors.petroleum, fontStyle: "bold", lineColor: colors.blueLight, lineWidth: { bottom: 0.3 } },
       footStyles: { fillColor: colors.light, textColor: colors.petroleum, fontStyle: "bold", lineColor: colors.blueLight, lineWidth: { top: 0.3 } },
-      head: [[{ content: "DIÁRIAS EM DÓLAR", colSpan: 2 }]],
+      head: [[{ content: despesasUsd.length > 0 ? "VALORES EM DÓLAR" : "DIÁRIAS EM DÓLAR", colSpan: 2 }]],
       body: [
-        [{ content: `Dias: ${resumo.dias} (${resumo.quantidadeDias} ${resumo.quantidadeDias === 1 ? "dia" : "dias"})`, colSpan: 2 }],
+        ...(diariasUsd.length > 0 ? [[{ content: `Dias: ${resumo.dias} (${resumo.quantidadeDias} ${resumo.quantidadeDias === 1 ? "dia" : "dias"})`, colSpan: 2 }]] : []),
         ...resumo.grupos.map((grupo) => [`${grupo.quantidade} × ${formatUsd(grupo.valorUsd)}`, `= ${formatUsd(grupo.subtotalUsd)}`]),
+        ...(despesasUsd.length > 0 ? [
+          [`Despesas (${resumo.descricaoDespesas || "pedágio e outras"})`, `= ${formatUsd(resumo.despesasUsd)}`],
+          ["Subtotal", `= ${formatUsd(resumo.subtotalUsd)}`],
+        ] : []),
         [`Cotação ${dataCotacao}`, `× R$ ${formatCotacaoUsd(cotacao)}`],
       ],
       foot: [["Total em reais", { content: `= ${formatCurrency(resumo.totalBrl)}`, styles: { halign: "right" } }]],

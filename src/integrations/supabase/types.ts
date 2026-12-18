@@ -132,6 +132,7 @@ export type Database = {
           cliente_id: string
           created_at: string
           data: string
+          despesas_moeda: string
           diaria_moeda: string
           diaria_tipo: string
           diaria_valor_usd: number | null
@@ -167,6 +168,7 @@ export type Database = {
           cliente_id: string
           created_at?: string
           data: string
+          despesas_moeda?: string
           diaria_moeda?: string
           diaria_tipo?: string
           diaria_valor_usd?: number | null
@@ -201,6 +203,7 @@ export type Database = {
           cliente_id?: string
           created_at?: string
           data?: string
+          despesas_moeda?: string
           diaria_moeda?: string
           diaria_tipo?: string
           diaria_valor_usd?: number | null

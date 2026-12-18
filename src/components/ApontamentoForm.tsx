@@ -70,6 +70,7 @@ type FormState = {
   diaria_tipo: DiariaTipo;
   diaria_moeda: "BRL" | "USD";
   diaria_valor_usd: string;
+  despesas_moeda: "BRL" | "USD";
   pedagio: string;
   outras_despesas: string;
   outras_despesas_descricao: string;
@@ -111,6 +112,7 @@ function initialState(a?: Apontamento, draft?: ApontamentoDraft): FormState {
     diaria_tipo: (a?.diaria_tipo as FormState["diaria_tipo"] | undefined) ?? "nenhuma",
     diaria_moeda: a?.diaria_moeda === "USD" ? "USD" : "BRL",
     diaria_valor_usd: a?.diaria_valor_usd != null ? String(a.diaria_valor_usd) : "",
+    despesas_moeda: a?.despesas_moeda === "USD" ? "USD" : "BRL",
     pedagio: a?.pedagio != null ? String(a.pedagio) : "",
     outras_despesas: a?.outras_despesas != null ? String(a.outras_despesas) : "",
     outras_despesas_descricao: a?.outras_despesas_descricao ?? "",
@@ -336,7 +338,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
       usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, temTabela(origem.cliente_id), escolhaManual.current),
       maquina_servico: origem.maquina_servico ?? "",
       ...(opcoes.km ? { km_ida: base.km_ida, km_volta: base.km_volta } : {}),
-      ...(opcoes.despesas ? { diaria_tipo: base.diaria_tipo, diaria_moeda: base.diaria_moeda, diaria_valor_usd: base.diaria_valor_usd, pedagio: base.pedagio, outras_despesas: base.outras_despesas, outras_despesas_descricao: base.outras_despesas_descricao } : {}),
+      ...(opcoes.despesas ? { diaria_tipo: base.diaria_tipo, diaria_moeda: base.diaria_moeda, diaria_valor_usd: base.diaria_valor_usd, despesas_moeda: base.despesas_moeda, pedagio: base.pedagio, outras_despesas: base.outras_despesas, outras_despesas_descricao: base.outras_despesas_descricao } : {}),
       ...(opcoes.observacoes ? { observacoes: base.observacoes } : {}),
     }));
     toast.success("Dados do atendimento aplicados");
@@ -379,6 +381,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
       diaria_tipo: form.diaria_tipo,
       diaria_moeda: form.diaria_tipo !== "nenhuma" ? form.diaria_moeda : "BRL",
       diaria_valor_usd: form.diaria_tipo !== "nenhuma" && form.diaria_moeda === "USD" ? n(form.diaria_valor_usd) : null,
+      despesas_moeda: form.despesas_moeda,
       pedagio: n(form.pedagio),
       outras_despesas: n(form.outras_despesas),
       outras_despesas_descricao: form.outras_despesas_descricao.trim() || null,
@@ -628,10 +631,17 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
                   <p className="text-xs text-muted-foreground">A conversão para R$ será feita no relatório.</p>
                 </> : null}
               </div> : null}
-              <div className="grid grid-cols-2 gap-3">
-                <FloatingInput id="pedagio" label="Pedágio (R$)" inputMode="decimal" value={form.pedagio} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("pedagio", event.target.value); }} />
-                <FloatingInput id="outras-despesas" label="Outras despesas (R$)" inputMode="decimal" value={form.outras_despesas} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("outras_despesas", event.target.value); }} />
+              <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+                <span className="text-sm font-medium">Moeda das despesas</span>
+                <div className="grid grid-cols-2 rounded-xl bg-secondary p-1" role="group" aria-label="Moeda das despesas">
+                  {(["BRL", "USD"] as const).map((moeda) => <Button key={moeda} type="button" variant={form.despesas_moeda === moeda ? "default" : "ghost"} size="sm" className="h-9 rounded-lg px-4" aria-pressed={form.despesas_moeda === moeda} onClick={() => set("despesas_moeda", moeda)}>{moeda === "BRL" ? "R$" : "US$"}</Button>)}
+                </div>
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <FloatingInput id="pedagio" label={`Pedágio (${form.despesas_moeda === "USD" ? "US$" : "R$"})`} inputMode="decimal" value={form.pedagio} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("pedagio", event.target.value); }} />
+                <FloatingInput id="outras-despesas" label={`Outras despesas (${form.despesas_moeda === "USD" ? "US$" : "R$"})`} inputMode="decimal" value={form.outras_despesas} onChange={(event) => { if (isDecimalBRInput(event.target.value)) set("outras_despesas", event.target.value); }} />
+              </div>
+              {form.despesas_moeda === "USD" ? <p className="text-xs text-muted-foreground">A conversão para R$ será feita no relatório.</p> : null}
               <FloatingInput id="outras-despesas-descricao" label="Descrição (opcional)" value={form.outras_despesas_descricao} onChange={(event) => set("outras_despesas_descricao", event.target.value)} />
             </div>
           </section>

@@ -70,7 +70,11 @@ export async function saveApontamentoOffline(payload: ApontamentoWrite) {
     `${b.data}${b.created_at}`.localeCompare(`${a.data}${a.created_at}`),
   );
 
-  const dbPayload: TablesInsert<"apontamentos"> = { ...payload, diaria_moeda: payload.diaria_moeda ?? "BRL" };
+  const dbPayload: TablesInsert<"apontamentos"> = {
+    ...payload,
+    diaria_moeda: payload.diaria_moeda ?? "BRL",
+    despesas_moeda: payload.despesas_moeda ?? "BRL",
+  };
   if (!isOffline()) {
     try {
       const { error } = await supabase

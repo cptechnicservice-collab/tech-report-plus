@@ -27,8 +27,17 @@ test("agrupa por valor USD, ordena e preserva os totais das linhas originais", (
   const copia = structuredClone(linhas);
   expect(resumirDiariasUsd(linhas)).toEqual({ dias: "13 a 14/12", quantidadeDias: 2,
     grupos: [{ valorUsd: 45, quantidade: 2, subtotalUsd: 90 }, { valorUsd: 50, quantidade: 1, subtotalUsd: 50 }],
-    totalUsd: 140, totalBrl: 763 });
+    totalUsd: 140, despesasUsd: 0, descricaoDespesas: "", subtotalUsd: 140, totalBrl: 763 });
   expect(linhas).toEqual(copia);
+});
+
+test("mistura diária e despesas USD no mesmo subtotal e total em reais", () => {
+  const financeiro = calcularValoresPeriodo([{ data: "2026-12-13", diaria_tipo: "diaria", diaria_moeda: "USD",
+    diaria_valor_usd: 45, despesas_moeda: "USD", pedagio: 10, outras_despesas: 5, outras_despesas_descricao: "Uber" }], [], { cotacaoUsd: 5.5 });
+  const resumo = resumirDiariasUsd(financeiro.diariasUsd ?? [], financeiro.despesasUsd ?? []);
+  expect(resumo).toMatchObject({ totalUsd: 45, despesasUsd: 15, subtotalUsd: 60,
+    descricaoDespesas: "Pedágio, Uber", totalBrl: 330 });
+  expect(resumo.totalBrl).toBe(financeiro.valorDiarias + financeiro.pedagios + financeiro.outrasDespesas);
 });
 
 test("total BRL continua exatamente igual ao cálculo anterior, sem arredondar ou reconverter", () => {

@@ -1,4 +1,4 @@
-import type { DiariaUsdDetalhe } from "./financeiro";
+import type { DespesaUsdDetalhe, DiariaUsdDetalhe } from "./financeiro";
 
 function datasValidas(datas: string[]): string[] {
   return [...new Set(datas.filter((data) => /^\d{4}-\d{2}-\d{2}$/.test(data)
@@ -21,7 +21,7 @@ export function formatarIntervalosDatas(datas: string[]): string {
   return textos.length < 2 ? textos[0] ?? "" : `${textos.slice(0, -1).join(", ")} e ${textos.at(-1)}`;
 }
 
-export function resumirDiariasUsd(linhas: DiariaUsdDetalhe[]) {
+export function resumirDiariasUsd(linhas: DiariaUsdDetalhe[], despesas: DespesaUsdDetalhe[] = []) {
   const grupos = new Map<number, { valorUsd: number; quantidade: number; subtotalUsd: number }>();
   for (const linha of linhas) {
     const grupo = grupos.get(linha.valor_usd) ?? { valorUsd: linha.valor_usd, quantidade: 0, subtotalUsd: 0 };
@@ -30,12 +30,18 @@ export function resumirDiariasUsd(linhas: DiariaUsdDetalhe[]) {
     grupos.set(linha.valor_usd, grupo);
   }
   const datas = datasValidas(linhas.map((linha) => linha.data));
+  const totalUsd = linhas.reduce((total, linha) => total + linha.valor_usd, 0);
+  const despesasUsd = despesas.reduce((total, linha) => total + linha.valor_usd, 0);
   return {
     dias: formatarIntervalosDatas(datas),
     quantidadeDias: datas.length,
     grupos: [...grupos.values()].sort((a, b) => a.valorUsd - b.valorUsd),
     // Somar as linhas originais preserva os valores congelados e o arredondamento existente.
-    totalUsd: linhas.reduce((total, linha) => total + linha.valor_usd, 0),
-    totalBrl: linhas.reduce((total, linha) => total + linha.valor_brl, 0),
+    totalUsd,
+    despesasUsd,
+    descricaoDespesas: [...new Set(despesas.map((linha) => linha.descricao.trim()).filter(Boolean))].join(", "),
+    subtotalUsd: totalUsd + despesasUsd,
+    totalBrl: linhas.reduce((total, linha) => total + linha.valor_brl, 0)
+      + despesas.reduce((total, linha) => total + linha.valor_brl, 0),
   };
 }

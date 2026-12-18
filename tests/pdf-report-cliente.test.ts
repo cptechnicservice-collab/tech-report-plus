@@ -69,6 +69,24 @@ test("PDF identifica a opção Diária no resumo e na conversão em dólar", asy
   expect(pdf).toContain("225,00");
 });
 
+test("PDF resume diária e despesas em dólar com o mesmo total calculado", async () => {
+  compartilhar.mockClear();
+  const cliente = { id: "cliente", nome: "HOMAG", cnpj: null } as Cliente;
+  const apontamento = { id: "dia-misto", data: "2026-12-01", cliente_id: cliente.id, clientes: cliente,
+    diaria_tipo: "diaria", diaria_moeda: "USD", diaria_valor_usd: 45,
+    despesas_moeda: "USD", pedagio: 10, outras_despesas: 5, outras_despesas_descricao: "Uber",
+  } as ApontamentoComCliente;
+  const financeiro = calcularValoresPeriodo([apontamento], [], { cotacaoUsd: 5.5, cotacaoData: "2026-12-01" });
+  await generateClientReport(cliente, [apontamento], [], [], "2026-12-01", "2026-12-01", financeiro,
+    "", [], "RT-2026-MISTO", 0, { cotacaoUsd: 5.5, cotacaoData: "2026-12-01" });
+  const doc = compartilhar.mock.calls[0]?.[0] as import("jspdf").jsPDF | undefined;
+  const pdf = doc?.output() ?? "";
+  expect(pdf).toContain("VALORES EM DÓLAR");
+  expect(pdf).toContain("Despesas \\(Pedágio, Uber\\)");
+  expect(pdf).toContain("Subtotal");
+  expect(pdf).toContain("330,00");
+});
+
 test("PDF continua disponível sem foto e sem comprovante Storage no cache", async () => {
   compartilhar.mockClear();
   compartilharBlob.mockClear();

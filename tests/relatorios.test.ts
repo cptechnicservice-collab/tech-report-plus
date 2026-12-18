@@ -87,7 +87,7 @@ describe("Edição de apontamento pelo relatório", () => {
     { trabalho_fim: "10:00" }, { data: "2026-12-02" }, { km_total: 200 },
     { observacoes: "Problema na máquina" }, { diaria_tipo: "inteira" },
     { usar_valores_cliente: true }, { pedagio: 25 }, { cliente_final: "Cliente no Panamá" },
-    { diaria_moeda: "USD", diaria_valor_usd: 45 },
+    { diaria_moeda: "USD", diaria_valor_usd: 45 }, { despesas_moeda: "USD" },
   ])("identifica mudança nos dados editáveis: %j", (mudanca) => {
     expect(apontamentoAlterado(dia(), { ...dia(), ...mudanca })).toBe(true);
   });
@@ -112,6 +112,16 @@ describe("Reconstrução explícita do relatório", () => {
     expect(result.cotacao_data).toBe("2026-12-01");
     expect(result.financeiro_snapshot.diariasUsd).toEqual([{ data: "2026-12-01", tipo: "meia", valor_usd: 45, cotacao_usd: 5.5, valor_brl: 247.5 }]);
     expect(result.financeiro_snapshot.valorTrabalho).toBe(200);
+  });
+  test("preserva a cotação ao reconstruir relatório com somente despesas USD", () => {
+    const item = { ...dia(), despesas_moeda: "USD", pedagio: 10, outras_despesas: 5, outras_despesas_descricao: "Uber" };
+    const original = { ...salvo(), apontamentos_snapshot: [item], cotacao_usd: 5.5, cotacao_data: "2026-12-01" };
+    const result = reconstruirRelatorio(original, [item], [tarifa]);
+    expect(result.cotacao_usd).toBe(5.5);
+    expect(result.cotacao_data).toBe("2026-12-01");
+    expect(result.financeiro_snapshot.pedagios).toBe(55);
+    expect(result.financeiro_snapshot.outrasDespesas).toBe(27.5);
+    expect(result.financeiro_snapshot.despesasUsd).toHaveLength(2);
   });
   test("relatório antigo sem os campos novos mantém o mesmo total", () => {
     const original = salvo();

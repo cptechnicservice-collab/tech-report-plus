@@ -21,6 +21,7 @@ export const apontamentoValidationSchema = z.object({
   cliente_final: z.string().nullable().optional(),
   diaria_tipo: z.enum(["nenhuma", "meia", "inteira", "janta", "diaria"]).nullable().optional(),
   diaria_moeda: z.enum(["BRL", "USD"]).nullable().optional(),
+  despesas_moeda: z.enum(["BRL", "USD"]).nullable().optional(),
   diaria_valor_usd: z.number().finite("Valor da diária em dólar inválido").positive("Informe um valor da diária em dólar maior que zero").nullable().optional(),
 }).superRefine((value, context) => {
   if (value.diaria_tipo && value.diaria_tipo !== "nenhuma" && value.diaria_moeda === "USD" && !(value.diaria_valor_usd != null && value.diaria_valor_usd > 0)) {

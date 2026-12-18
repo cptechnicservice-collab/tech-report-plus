@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency, temDiariaUsd, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, temValorUsd, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import type { ReportPartItem } from "@/lib/pdf-report";
@@ -141,9 +141,9 @@ export function reconstruirRelatorio(
     ? valores.filter((valor) => valor.cliente_id == null || (tabela !== "padrao" && valor.cliente_id === clienteId))
       .map((valor) => ({ ...valor, tabela_usada: tabela }))
     : relatorio.valores_snapshot;
-  const possuiDiariaUsd = temDiariaUsd(itens);
-  const cotacaoUsd = possuiDiariaUsd ? (opcoes.cotacaoUsd === undefined ? relatorio.cotacao_usd ?? null : opcoes.cotacaoUsd) : null;
-  const cotacaoData = possuiDiariaUsd ? (opcoes.cotacaoData === undefined ? relatorio.cotacao_data ?? null : opcoes.cotacaoData) : null;
+  const possuiValorUsd = temValorUsd(itens);
+  const cotacaoUsd = possuiValorUsd ? (opcoes.cotacaoUsd === undefined ? relatorio.cotacao_usd ?? null : opcoes.cotacaoUsd) : null;
+  const cotacaoData = possuiValorUsd ? (opcoes.cotacaoData === undefined ? relatorio.cotacao_data ?? null : opcoes.cotacaoData) : null;
   const financeiro = calcularValoresPeriodo(itens, tarifas, { tabela, cotacaoUsd, cotacaoData });
   const pecas = structuredClone(opcoes.pecas ?? relatorio.pecas_snapshot);
   if (opcoes.incluirPecas) {

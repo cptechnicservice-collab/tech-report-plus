@@ -274,6 +274,13 @@
       "when": 1797445883942,
       "tag": "0038_allow_diaria_apontamento",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797632951961,
+      "tag": "0039_add_despesas_moeda",
+      "breakpoints": true
     }
   ]
 }
