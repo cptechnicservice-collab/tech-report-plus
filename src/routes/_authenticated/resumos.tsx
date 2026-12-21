@@ -42,7 +42,7 @@ import { PageShell, Section } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { coberturaPeriodo } from "@/lib/cobertura-periodo";
 import { fetchApontamentos, fetchValores, todayISO } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, resumoPeriodoComPecas } from "@/lib/financeiro";
 import {
   relatoriosConfirmados,
   fetchRelatoriosSalvos,
@@ -166,6 +166,8 @@ function Resumos() {
     return Math.max(deApontamentos, deRelatorios);
   }, [doPeriodo, apontamentoPecas, relatorios, periodo]);
 
+  const resumoPeriodo = resumoPeriodoComPecas(financeiro.totalGeral, valorPecasPeriodo);
+
   const graficoComposicao = useMemo(
     () =>
       [
@@ -288,14 +290,28 @@ function Resumos() {
         </Button>
       </div>
 
-      <section className="rounded-2xl bg-brand-header p-5 text-brand-header-foreground shadow-nav">
+      <section aria-label="Total do período" className="rounded-2xl bg-brand-header p-5 text-brand-header-foreground shadow-nav">
         <p className="flex items-center gap-2 text-xs text-brand-header-foreground/65">
           <CircleDollarSign className="h-4 w-4" />
           Total do período
         </p>
         <p className="mt-2 text-[2rem] font-bold leading-none tabular-nums">
-          {formatCurrency(financeiro.totalGeral)}
+          {formatCurrency(resumoPeriodo.total)}
         </p>
+        <div className="mt-5 grid grid-cols-2 gap-3 border-b border-brand-header-foreground/15 pb-4 text-xs">
+          <div className="min-w-0">
+            <p className="text-brand-header-foreground/65">Peças</p>
+            <p className="mt-1 break-words text-base font-semibold tabular-nums">
+              {formatCurrency(resumoPeriodo.pecas)}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <p className="text-brand-header-foreground/65">Serviços e despesas</p>
+            <p className="mt-1 break-words text-base font-semibold tabular-nums">
+              {formatCurrency(resumoPeriodo.servicosDespesas)}
+            </p>
+          </div>
+        </div>
         <div className="mt-6 grid grid-cols-3 gap-2 text-xs">
           <div>
             <p className="text-brand-header-foreground/55">Trabalho</p>
@@ -316,6 +332,12 @@ function Resumos() {
             </p>
           </div>
         </div>
+        <p className="mt-3 text-xs text-brand-header-foreground/65">
+          Despesas: {formatCurrency(financeiro.pedagios + financeiro.outrasDespesas)}
+        </p>
+        <p className="mt-3 text-xs leading-snug text-brand-header-foreground/55">
+          Inclui apontamentos ainda sem relatório. O Total financeiro acima soma apenas os relatórios salvos.
+        </p>
       </section>
 
       <section className="grid grid-cols-2 gap-2">

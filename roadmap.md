@@ -1,5 +1,10 @@
 # Roadmap
 
+## Peças no total do período em Resumos
+- [x] Incluir peças no total mensal/anual, separadas de serviços e despesas, reaproveitando os valores já usados no gráfico.
+- [x] Explicar a diferença para relatórios salvos sem alterar snapshots, banco ou permissões.
+- [x] 312 testes aprovados, verificação automática de tipos e build OK; valores anuais e troca mensal conferidos no navegador em 440px, sem publicar.
+
 ## Opção Diária na alimentação
 - [x] Ampliar o tipo salvo e a validação, mantendo registros e permissões existentes.
 - [x] Adicionar seleção exclusiva, cálculo em R$/US$ e rótulos no Histórico, relatório, resumos e PDF.

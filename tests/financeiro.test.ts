@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, rotuloDiariaTipo, textoDiariaComValor, valorDiariaUsdInicial, valorVigente, type ValorVigencia } from "@/lib/financeiro";
+import { calcularValorApontamento, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatUsd, linhasRefeicoes, resumoPeriodoComPecas, rotuloDiariaTipo, textoDiariaComValor, valorDiariaUsdInicial, valorVigente, type ValorVigencia } from "@/lib/financeiro";
 import { calcularTotaisOrcamento } from "@/lib/orcamentos";
 import { selecionarDiaria, selecionarRefeicao } from "@/lib/refeicoes";
 
@@ -7,6 +7,17 @@ const tarifa = (vigencia: string, hora: number, created_at = "2026-01-01"): Valo
   id: vigencia, vigencia, valor_hora_trabalhada: hora, valor_hora_viagem: 50,
   valor_km: 2, valor_diaria_inteira: 100, valor_meia_diaria: 50,
   created_at, updated_at: created_at, user_id: null,
+});
+
+describe("Composição do total do período em Resumos", () => {
+  test("inclui peças no total e mantém serviços e despesas separados", () => {
+    expect(resumoPeriodoComPecas(108107.50, 141295)).toEqual({
+      servicosDespesas: 108107.50, pecas: 141295, total: 249402.50,
+    });
+  });
+  test("sem peças preserva o total dos demais valores", () => {
+    expect(resumoPeriodoComPecas(330, 0)).toEqual({ servicosDespesas: 330, pecas: 0, total: 330 });
+  });
 });
 
 describe("Texto da diária com valor", () => {

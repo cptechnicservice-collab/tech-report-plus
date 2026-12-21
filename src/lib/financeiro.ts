@@ -59,6 +59,11 @@ export type TotaisFinanceiros = {
 export const formatCurrency = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 
+// Composição de apresentação em Resumos; não recalcula relatórios salvos.
+export function resumoPeriodoComPecas(servicosDespesas: number, pecas: number) {
+  return { servicosDespesas, pecas, total: servicosDespesas + pecas };
+}
+
 export const formatUsd = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
