@@ -32,6 +32,7 @@ export type Apontamento = {
   data: string;
   cliente_id: string;
   cliente_final?: string | null;
+  numero_serie?: string | null;
   maquina_servico: string | null;
   viagem_ida_saida: string | null;
   viagem_ida_chegada: string | null;

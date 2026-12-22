@@ -35,6 +35,7 @@ function Lixeira() {
         {itens.filter((item) => item.tabela === tabela).map((item) => <li key={item.versaoId} className="flex items-center gap-3 py-3">
           <div className="min-w-0 flex-1">
             <p className="break-words text-sm font-semibold">{item.nome}</p>
+            {item.incompleto ? <p className="mt-0.5 text-xs font-semibold text-attention">Voltou, mas faltam itens. Restaure de novo.</p> : null}
             <p className="mt-0.5 text-xs text-muted-foreground">{item.valor === null ? "" : `${formatCurrency(item.valor)} · `}Excluído em {new Date(item.excluidoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>
           </div>
           <Button variant="outline" className="h-11 shrink-0 rounded-xl px-3" disabled={restaurar.isPending} aria-label={`Restaurar ${item.nome}`} onClick={() => restaurar.mutate(item.versaoId)}><RotateCcw className="mr-1.5 h-4 w-4" />Restaurar</Button>

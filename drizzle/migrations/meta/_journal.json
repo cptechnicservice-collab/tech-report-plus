@@ -295,6 +295,13 @@
       "when": 1797967415333,
       "tag": "0041_registros_versoes",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797974136668,
+      "tag": "0042_relatorios_enviados",
+      "breakpoints": true
     }
   ]
 }

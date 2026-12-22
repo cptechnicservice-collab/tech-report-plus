@@ -147,6 +147,7 @@ export type Database = {
           km_total: number | null
           km_volta: number | null
           maquina_servico: string | null
+          numero_serie: string | null
           observacoes: string | null
           outras_despesas: number | null
           outras_despesas_descricao: string | null
@@ -184,6 +185,7 @@ export type Database = {
           km_total?: number | null
           km_volta?: number | null
           maquina_servico?: string | null
+          numero_serie?: string | null
           observacoes?: string | null
           outras_despesas?: number | null
           outras_despesas_descricao?: string | null
@@ -220,6 +222,7 @@ export type Database = {
           km_total?: number | null
           km_volta?: number | null
           maquina_servico?: string | null
+          numero_serie?: string | null
           observacoes?: string | null
           outras_despesas?: number | null
           outras_despesas_descricao?: string | null
@@ -756,6 +759,40 @@ export type Database = {
           operacao?: string
           registro_id?: string
           tabela?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      relatorios_enviados: {
+        Row: {
+          arquivo: string
+          enviado_em: string
+          id: string
+          numero_relatorio: string | null
+          relatorio_id: string
+          sha256: string
+          total_geral: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo: string
+          enviado_em?: string
+          id?: string
+          numero_relatorio?: string | null
+          relatorio_id: string
+          sha256: string
+          total_geral: number
+          user_id: string
+        }
+        Update: {
+          arquivo?: string
+          enviado_em?: string
+          id?: string
+          numero_relatorio?: string | null
+          relatorio_id?: string
+          sha256?: string
+          total_geral?: number
           user_id?: string
         }
         Relationships: []

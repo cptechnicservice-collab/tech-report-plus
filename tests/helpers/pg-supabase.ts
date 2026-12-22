@@ -20,6 +20,7 @@ export async function criarBanco() {
     CREATE POLICY dono ON public.${t} FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
     CREATE TRIGGER atualizado BEFORE UPDATE ON public.${t} FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();`);
   await db.exec(ler("../../drizzle/migrations/0041_registros_versoes.sql"));
+  await db.exec(ler("../../drizzle/migrations/0042_relatorios_enviados.sql"));
   await entrar(db, CONTA);
   return db;
 }

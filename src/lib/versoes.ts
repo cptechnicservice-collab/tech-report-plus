@@ -5,7 +5,16 @@ import type { Entity } from "@/lib/offline.types";
 import { normalizeRelatorio, type RelatorioSalvo } from "@/lib/relatorios";
 import { ajustarVinculos, contaOnline, idsExistentes, inserirAusentes, nomeRegistro, texto, type Linha } from "@/lib/registros";
 
-export type ItemLixeira = { versaoId: string; tabela: Entity; registroId: string; nome: string; valor: number | null; excluidoEm: string };
+export type ItemLixeira = { versaoId: string; tabela: Entity; registroId: string; nome: string; valor: number | null; excluidoEm: string; incompleto?: boolean };
+
+/** Records that came back without all their items stay in the trash until a new try completes them. */
+const incompletas = {
+  chave: (uid: string) => `cp-restauracao-incompleta:${uid}`,
+  ler(uid: string): string[] { try { const lista: unknown = JSON.parse(window.localStorage.getItem(this.chave(uid)) ?? "[]"); return Array.isArray(lista) ? lista.filter((id): id is string => typeof id === "string") : []; } catch { return []; } },
+  marcar(uid: string, versaoId: string, falta: boolean) {
+    try { window.localStorage.setItem(this.chave(uid), JSON.stringify([...this.ler(uid).filter((id) => id !== versaoId), ...(falta ? [versaoId] : [])])); } catch { /* The error message still tells what to do. */ }
+  },
+};
 export type VersaoRelatorio = { id: string; guardadaEm: string; inicio: string; fim: string; totalGeral: number; valorRecebido: number };
 
 const campo = (nome: string) => `${nome}:dados->>${nome}`;
@@ -54,8 +63,9 @@ export async function listarLixeira(): Promise<ItemLixeira[]> {
     if (error) throw error;
     for (const cliente of data ?? []) clientes.set(cliente.id, cliente.nome);
   }
+  const faltam = new Set(incompletas.ler(uid));
   return linhas
-    .filter((linha) => !presentes.has(`${texto(linha["tabela"])}:${texto(linha["registro_id"])}`))
+    .filter((linha) => faltam.has(linha.id) || !presentes.has(`${texto(linha["tabela"])}:${texto(linha["registro_id"])}`))
     .map((linha) => {
       const tabela = linha["tabela"] as Entity;
       const valor = linha["total_geral"] ?? linha["total"] ?? linha["valor"];
@@ -63,6 +73,7 @@ export async function listarLixeira(): Promise<ItemLixeira[]> {
         versaoId: linha.id, tabela, registroId: texto(linha["registro_id"]), excluidoEm: texto(linha["created_at"]),
         nome: nomeRegistro(tabela, linha, clientes.get(texto(linha["cliente_id"])) ?? texto(linha["cliente_orcamento"])),
         valor: valor == null ? null : Number(valor),
+        ...(faltam.has(linha.id) ? { incompleto: true } : {}),
       };
     });
 }
@@ -77,9 +88,14 @@ export async function restaurarDaLixeira(versaoId: string) {
   if (falha) throw new Error(`Não foi possível restaurar: ${falha.motivo}.`);
   const filhos = (Array.isArray(_pecas) ? _pecas : Array.isArray(_itens) ? _itens : []) as Linha[];
   if (filhos.length > 0) {
-    const resultado = await inserirAusentes(tabela === "apontamentos" ? "apontamento_pecas" : "orcamento_itens", filhos);
-    if (resultado.falhas.length > 0 || resultado.gravados.size < filhos.length)
-      throw new Error("O registro voltou, mas faltaram itens dele. Toque em Restaurar de novo para completar.");
+    const uid = await contaOnline();
+    incompletas.marcar(uid, versaoId, true);
+    const alvo = tabela === "apontamentos" ? "apontamento_pecas" : "orcamento_itens";
+    let resultado = await inserirAusentes(alvo, filhos);
+    if (resultado.gravados.size < filhos.length) resultado = await inserirAusentes(alvo, filhos);
+    if (resultado.gravados.size < filhos.length)
+      throw new Error("O registro voltou, mas faltaram itens dele. Ele continua na Lixeira: toque em Restaurar de novo para completar.");
+    incompletas.marcar(uid, versaoId, false);
   }
   return tabela;
 }
