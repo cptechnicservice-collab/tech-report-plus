@@ -288,6 +288,13 @@
       "when": 1797965214012,
       "tag": "0040_add_alertas_confirmados",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797967415333,
+      "tag": "0041_registros_versoes",
+      "breakpoints": true
     }
   ]
 }

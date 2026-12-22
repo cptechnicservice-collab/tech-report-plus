@@ -729,6 +729,37 @@ export type Database = {
           },
         ]
       }
+      registros_versoes: {
+        Row: {
+          created_at: string
+          dados: NonNullable<Json>
+          id: string
+          operacao: string
+          registro_id: string
+          tabela: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dados: NonNullable<Json>
+          id?: string
+          operacao: string
+          registro_id: string
+          tabela: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          dados?: NonNullable<Json>
+          id?: string
+          operacao?: string
+          registro_id?: string
+          tabela?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       relatorios_salvos: {
         Row: {
           alertas_confirmados: NonNullable<Json>
