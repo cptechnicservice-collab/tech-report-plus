@@ -1,4 +1,6 @@
 import { normalizeTime } from "./apontamentos";
+import { abrirPrevia, compartilharArquivo, type ExtrasPrevia } from "./pdf-previa";
+
 export const range = (start?: string | null, end?: string | null) =>
   start && end ? `${normalizeTime(start)}–${normalizeTime(end)}` : "";
 
@@ -7,36 +9,15 @@ export const filePart = (value: string) =>
 
 export const fileDate = (value: string) => value.split("-").reverse().join("-");
 
-export async function shareOrDownloadPdf(doc: { output: (type: "blob") => Blob; save: (filename: string) => void }, filename: string, title: string) {
-  const blob = doc.output("blob");
-  const file = new File([blob], filename, { type: "application/pdf" });
-  if (navigator.share && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title });
-      return;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-    }
-  }
-  doc.save(filename);
+/** Opens the preview when available; otherwise shares (iPhone) or downloads the file. */
+export async function shareOrDownloadPdf(doc: { output: (type: "blob") => Blob }, filename: string, title: string, extras: ExtrasPrevia = {}) {
+  await shareOrDownloadBlob(new Blob([doc.output("blob")], { type: "application/pdf" }), filename, title, extras);
 }
 
-export async function shareOrDownloadBlob(blob: Blob, filename: string, title: string) {
-  const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
-  if (navigator.share && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title });
-      return;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+export async function shareOrDownloadBlob(blob: Blob, filename: string, title: string, extras: ExtrasPrevia = {}) {
+  const arquivo = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+  if (abrirPrevia({ ...extras, arquivo, titulo: title })) return;
+  if (await compartilharArquivo(arquivo, title) === "enviado") extras.aoEnviar?.(arquivo);
 }
 
 export function dataUrlBytes(dataUrl: string) {

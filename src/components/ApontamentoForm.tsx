@@ -60,6 +60,7 @@ type FormState = {
   cliente_final: string;
   usar_valores_cliente: boolean;
   maquina_servico: string;
+  numero_serie: string;
   viagem_ida_saida: string;
   viagem_ida_chegada: string;
   trabalho_inicio: string;
@@ -97,6 +98,7 @@ function initialState(a?: Apontamento, draft?: ApontamentoDraft): FormState {
     cliente_final: a?.cliente_final ?? "",
     usar_valores_cliente: a?.usar_valores_cliente ?? false,
     maquina_servico: a?.maquina_servico ?? draft?.servico ?? "",
+    numero_serie: a?.numero_serie ?? "",
     viagem_ida_saida: normalizeTime(a?.viagem_ida_saida),
     viagem_ida_chegada: normalizeTime(a?.viagem_ida_chegada),
     trabalho_inicio: normalizeTime(a?.trabalho_inicio),
@@ -306,6 +308,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
       cliente_final: origem.cliente_final ?? "",
       usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, temTabela(origem.cliente_id), escolhaManual.current),
       maquina_servico: origem.maquina_servico ?? "",
+      numero_serie: origem.numero_serie ?? "",
       ...(opcoes.km ? { km_ida: base.km_ida, km_volta: base.km_volta } : {}),
       ...(opcoes.despesas ? { diaria_tipo: base.diaria_tipo, diaria_moeda: base.diaria_moeda, diaria_valor_usd: base.diaria_valor_usd, despesas_moeda: base.despesas_moeda, pedagio: base.pedagio, outras_despesas: base.outras_despesas, outras_despesas_descricao: base.outras_despesas_descricao } : {}),
       ...(opcoes.observacoes ? { observacoes: base.observacoes } : {}),
@@ -333,6 +336,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
       cliente_final: form.cliente_final.trim() || null,
       usar_valores_cliente: form.usar_valores_cliente ?? false,
       maquina_servico: form.maquina_servico.trim() || null,
+      numero_serie: (form.numero_serie ?? "").trim() || null,
       viagem_ida_saida: t(form.viagem_ida_saida),
       viagem_ida_chegada: t(form.viagem_ida_chegada),
       trabalho_inicio: t(form.trabalho_inicio),
@@ -508,8 +512,9 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
             <FloatingInput id="cliente-final" label="Cliente final (opcional)" value={form.cliente_final} onChange={(event) => set("cliente_final", event.target.value)} />
             {temTabelaCliente ? <div className="ios-group flex items-center justify-between gap-3 p-4"><Label htmlFor="usar-valores-cliente" className="leading-5"><span className="block">Valores especiais deste cliente</span>{tabelaEspecial ? <span className="block text-xs font-normal text-muted-foreground">Ex.: {formatCurrency(tabelaEspecial.valor_hora_trabalhada)}/h trabalho</span> : null}</Label><Switch id="usar-valores-cliente" checked={form.usar_valores_cliente ?? false} onCheckedChange={(checked) => { escolhaManual.current = checked; set("usar_valores_cliente", checked); }} /></div> : null}
             {editandoMaquina ? (
-              <div className="ios-group p-3">
-                <FloatingInput id="maquina" label="Máquina / Serviço (opcional)" value={form.maquina_servico} onChange={(e) => set("maquina_servico", e.target.value)} onBlur={() => setEditandoMaquina(false)} />
+              <div className="ios-group space-y-3 p-3" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setEditandoMaquina(false); }}>
+                <FloatingInput id="maquina" autoFocus label="Máquina / Serviço (opcional)" value={form.maquina_servico} onChange={(e) => set("maquina_servico", e.target.value)} />
+                <FloatingInput id="numero-serie" label="Número de série (opcional)" maxLength={80} autoCapitalize="characters" value={form.numero_serie ?? ""} onChange={(e) => set("numero_serie", e.target.value)} />
               </div>
             ) : (
               <button type="button" onClick={() => setEditandoMaquina(true)} className="press ios-group flex min-h-[4.5rem] w-full items-center gap-3 p-4 text-left">
@@ -517,6 +522,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs text-muted-foreground">Máquina / serviço</span>
                   <span className={`block truncate text-base font-bold ${form.maquina_servico ? "" : "font-medium text-muted-foreground"}`}>{form.maquina_servico || "Adicionar (opcional)"}</span>
+                  {form.numero_serie ? <span className="block truncate text-sm text-muted-foreground">Nº de série {form.numero_serie}</span> : null}
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
               </button>

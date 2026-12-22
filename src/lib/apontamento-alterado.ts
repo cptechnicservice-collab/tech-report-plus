@@ -1,7 +1,7 @@
 import type { Apontamento } from './apontamentos';
 const horarios = ['viagem_ida_saida','viagem_ida_chegada','trabalho_inicio','trabalho_fim','intervalo_inicio','intervalo_fim','viagem_volta_saida','viagem_volta_chegada'] as const;
 const numeros = ['km_inicial','km_final','km_total','km_ida','km_volta','pedagio','outras_despesas','diaria_valor_usd'] as const;
-const textos = ['cliente_id','cliente_final','maquina_servico','observacoes','outras_despesas_descricao'] as const;
+const textos = ['cliente_id','cliente_final','maquina_servico','numero_serie','observacoes','outras_despesas_descricao'] as const;
 /** Only fields affecting report content/amounts; synchronization and confirmations are excluded. */
 export function normalizarApontamento(a: Partial<Apontamento>) {
   return {

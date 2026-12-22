@@ -1,8 +1,8 @@
-import type jsPDF from "jspdf";
-import type autoTableType from "jspdf-autotable";
 import { calcularTotais, formatMinutes, type ApontamentoComCliente, type Cliente, type Totais } from "./apontamentos";
+import { COR, PAGINA, type Folha } from "./pdf-kit";
+import type { OpcoesRelatorio } from "./pdf-opcoes";
 import { range } from "./pdf-report.utils";
-import { reportColors } from "./pdf-report.layout";
+
 export function dadosClienteRelatorio(cliente: Cliente): string[][] {
   const endereco = [cliente.logradouro, cliente.numero, cliente.complemento, cliente.bairro,
     [cliente.cidade, cliente.uf].filter(Boolean).join(" / "), cliente.cep ? `CEP: ${cliente.cep}` : null].filter(Boolean).join(", ");
@@ -18,73 +18,53 @@ export function dadosClienteRelatorio(cliente: Cliente): string[][] {
   ].filter((linha) => Boolean(linha[1]?.trim()));
 }
 
-export function drawEntriesTable(doc: jsPDF, autoTable: typeof autoTableType, sortedEntries: ApontamentoComCliente[], totals: Totais, marginX: number, startY = 70) {
-const colors = reportColors;
-  autoTable(doc, {
-    startY,
-    margin: { left: marginX, right: marginX, bottom: 24 },
-    theme: "plain",
-    styles: { font: "helvetica", fontSize: 7.5, cellPadding: 1.6, overflow: "linebreak", valign: "middle", textColor: colors.text, lineColor: colors.hairline, lineWidth: { bottom: 0.08 } },
-    headStyles: { fillColor: colors.lightBlue, textColor: colors.petroleum, fontStyle: "bold", fontSize: 7, lineColor: colors.blueLight, lineWidth: { bottom: 0.3 } },
-    footStyles: { fillColor: colors.light, textColor: colors.petroleum, fontStyle: "bold", lineColor: colors.blue, lineWidth: { top: 0.4 } },
-    head: [["Data", "Ida", "Trabalho", "Intervalo", "Retorno", "H.\ntrab.", "H.\nviagem", "KM"]],
-    body: sortedEntries.map((item) => {
-      const itemTotals = calcularTotais(item);
+const LINHAS_MAXIMAS = 45;
+/** Text printed under the hours of a day, following what the user chose to show. */
+export function detalhesDoDia(item: ApontamentoComCliente, opcoes: Pick<OpcoesRelatorio, "maquina" | "serie" | "observacoes">, clienteFinalComum: string | null): string[] {
+  const final = item.cliente_final?.trim();
+  return [
+    final && final !== clienteFinalComum ? `Cliente final: ${final}` : "",
+    [opcoes.maquina ? item.maquina_servico?.trim() : "", opcoes.serie && item.numero_serie?.trim() ? `Nº de série ${item.numero_serie.trim()}` : ""].filter(Boolean).join("  |  "),
+    opcoes.observacoes ? item.observacoes?.trim() ?? "" : "",
+  ].filter(Boolean);
+}
+
+export function drawEntriesTable(folha: Folha, apontamentos: ApontamentoComCliente[], totais: Totais, opcoes: OpcoesRelatorio, clienteFinalComum: string | null) {
+  const { doc } = folha;
+  const passo = 3.5;
+  const linhasDoDia = apontamentos.map((item) => {
+    const linhas = detalhesDoDia(item, opcoes, clienteFinalComum).flatMap((texto) => folha.quebrar(texto, PAGINA.conteudo - 26, 7.5));
+    return linhas.length > LINHAS_MAXIMAS ? [...linhas.slice(0, LINHAS_MAXIMAS - 1), "(texto continua no aplicativo)"] : linhas;
+  });
+  folha.tabela({
+    head: [["Data", "Ida", "Trabalho", "Intervalo", "Volta", "Trabalho", "Viagem", "Km"]],
+    body: apontamentos.map((item) => {
+      const total = calcularTotais(item);
+      const dia = new Date(`${item.data}T12:00:00`);
+      const semana = dia.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
       return [
-        "",
-        range(item.viagem_ida_saida, item.viagem_ida_chegada),
-        range(item.trabalho_inicio, item.trabalho_fim),
-        range(item.intervalo_inicio, item.intervalo_fim),
-        range(item.viagem_volta_saida, item.viagem_volta_chegada),
-        formatMinutes(itemTotals.trabalho),
-        formatMinutes(itemTotals.viagem),
-        String(itemTotals.km),
+        `${item.data.slice(8, 10)}/${item.data.slice(5, 7)}  ${semana}`,
+        range(item.viagem_ida_saida, item.viagem_ida_chegada) || "–", range(item.trabalho_inicio, item.trabalho_fim) || "–",
+        range(item.intervalo_inicio, item.intervalo_fim) || "–", range(item.viagem_volta_saida, item.viagem_volta_chegada) || "–",
+        total.trabalho > 0 ? formatMinutes(total.trabalho) : "–", total.viagem > 0 ? formatMinutes(total.viagem) : "–", total.km > 0 ? total.km.toLocaleString("pt-BR") : "–",
       ];
     }),
-    foot: [["TOTAIS DO PERÍODO", "", "", "", "", formatMinutes(totals.trabalho), formatMinutes(totals.viagem), String(totals.km)]],
+    foot: [["Total", "", "", "", "", formatMinutes(totais.trabalho), formatMinutes(totais.viagem), totais.km.toLocaleString("pt-BR")]],
     columnStyles: {
-      0: { cellWidth: 23 }, 1: { cellWidth: 27 }, 2: { cellWidth: 27 }, 3: { cellWidth: 27 }, 4: { cellWidth: 27 },
-      5: { cellWidth: 20, halign: "right" }, 6: { cellWidth: 20, halign: "right" }, 7: { cellWidth: 15, halign: "right" },
+      0: { cellWidth: 24, fontStyle: "bold", textColor: COR.tinta }, 1: { cellWidth: 26 }, 2: { cellWidth: 26 }, 3: { cellWidth: 26 }, 4: { cellWidth: 26 },
+      5: { cellWidth: 19, halign: "right" }, 6: { cellWidth: 19, halign: "right" }, 7: { cellWidth: 16, halign: "right" },
     },
     didParseCell: (data) => {
-      if (data.section === "head" && data.column.index >= 5) data.cell.styles.halign = "right";
-      if (data.section === "foot" && data.column.index >= 5) data.cell.styles.halign = "right";
-      if (data.section === "body" && data.row.index % 2 === 1) data.cell.styles.fillColor = colors.zebra;
-      if (data.section === "body" && data.column.index === 0) {
-        const item = sortedEntries[data.row.index];
-        if (item?.cliente_final) {
-          const lines = doc.splitTextToSize(`→ ${item.cliente_final}`, 20) as string[];
-          data.cell.styles.minCellHeight = 9 + lines.length * 3;
-        }
-      }
+      if (data.section !== "body" && data.column.index >= 5) data.cell.styles.halign = "right";
+      const linhas = data.section === "body" ? linhasDoDia[data.row.index] ?? [] : [];
+      if (linhas.length) { data.cell.styles.valign = "top"; data.cell.styles.minCellHeight = 7.4 + linhas.length * passo; }
     },
+    // The details share the row with the hours, so a page break never separates them.
     didDrawCell: (data) => {
-      if (data.column.index === 5) {
-        doc.setDrawColor(...colors.blueLight);
-        doc.setLineWidth(0.4);
-        doc.line(data.cell.x, data.cell.y, data.cell.x, data.cell.y + data.cell.height);
-      }
-      if (data.section === "body" && data.column.index === 0) {
-        const item = sortedEntries[data.row.index];
-        if (!item) return;
-        const parsed = new Date(`${item.data}T12:00:00`);
-        const date = `${String(parsed.getDate()).padStart(2, "0")}/${String(parsed.getMonth() + 1).padStart(2, "0")}`;
-        const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(parsed).replace(".", "").toLowerCase();
-        const clienteFinalLines = item.cliente_final ? doc.splitTextToSize(`→ ${item.cliente_final}`, 20) as string[] : [];
-        const baseline = clienteFinalLines.length > 0 ? data.cell.y + 5 : data.cell.y + data.cell.height / 2 + 1;
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(7.5);
-        doc.setTextColor(...colors.petroleum);
-        doc.text(date, data.cell.x + 1.6, baseline);
-        const dateWidth = doc.getTextWidth(date);
-        doc.setFont("helvetica", "normal");
-        doc.setTextColor(...colors.gray);
-        doc.text(weekday, data.cell.x + 2.6 + dateWidth, baseline);
-        if (clienteFinalLines.length > 0) {
-          doc.setFontSize(6);
-          doc.text(clienteFinalLines, data.cell.x + 1.6, baseline + 4);
-        }
-      }
+      const linhas = data.section === "body" && data.column.index === 1 ? linhasDoDia[data.row.index] ?? [] : [];
+      if (!linhas.length) return;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...COR.suave);
+      linhas.forEach((linha, indice) => doc.text(linha, data.cell.x + 1.8, data.cell.y + 8.4 + indice * passo));
     },
   });
 }
