@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Ellipsis, FileText, House, Plus } from "lucide-react";
+import { Clock, Ellipsis, FileText, House, Plus, Repeat2 } from "lucide-react";
 import { MoreSheet } from "@/components/MoreSheet";
 import { Button } from "@/components/ui/button";
 import { PagamentosBanner } from "@/components/PagamentosAlertas";
 import { urgentes } from "@/lib/parcelas";
+import { fetchApontamentos } from "@/lib/apontamentos";
 import { relatoriosConfirmados, fetchRelatoriosSalvos } from "@/lib/relatorios";
 
 const items = [
@@ -22,13 +23,15 @@ export function BottomNav() {
   // The entry form has its own fixed action; the header arrow leads back.
   const noFormulario = caminho === "/novo" || caminho.startsWith("/apontamento/");
   const { data: relatorios = [] } = useQuery({ queryKey: ["relatorios-salvos"], queryFn: fetchRelatoriosSalvos, select: relatoriosConfirmados });
+  const { data: ultimoId } = useQuery({ queryKey: ["apontamentos"], queryFn: fetchApontamentos, enabled: comNovo, select: (lista) => lista.reduce<(typeof lista)[number] | undefined>((a, b) => (!a || b.data > a.data ? b : a), undefined)?.id });
   const urgentesCount = urgentes(relatorios).length;
 
   return (
     <>
       {noFormulario ? null : <nav aria-label="Navegação principal" data-com-novo={comNovo} className="bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto max-w-lg px-4 py-1.5">
-          {comNovo ? <Button asChild className="mb-1 mt-1 h-13 w-full text-base"><Link to="/novo" search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined }}><Plus className="size-5!" />Novo apontamento</Link></Button> : null}
+          {comNovo ? <div className="mb-1 mt-1 flex gap-2"><Button asChild className="h-13 min-w-0 flex-1 text-base"><Link to="/novo" search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined }}><Plus className="size-5!" />Novo apontamento</Link></Button>
+            {ultimoId ? <Button asChild variant="outline" className="h-13 px-4 text-base"><Link to="/novo" aria-label="Repetir o último apontamento" search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined, parecido: ultimoId }}><Repeat2 className="size-5!" />Repetir</Link></Button> : null}</div> : null}
           <ul className="grid grid-cols-4 gap-1">
             {items.map(({ to, label, icon: Icon }) => <li key={to}>
               <Link to={to} activeOptions={{ exact: to === "/painel" }} className={`${CLASSE_ABA} data-[status=active]:font-semibold data-[status=active]:text-primary`}>

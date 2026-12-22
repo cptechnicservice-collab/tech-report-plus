@@ -24,7 +24,7 @@ export type DadosEmpresa = {
 export const empresaPadrao = {
   nome_fantasia: "CP-Technic HOMAG",
   cnpj: "46.696.388/0001-08",
-  email: "clarelcapavan@gmail.com",
+  email: "",
   contato: "Clarel Pavan",
   telefone: null,
   logo_data_url: null,

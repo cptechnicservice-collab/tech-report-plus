@@ -29,6 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fetchAgendamentos, type AgendamentoComCliente } from "@/lib/agenda";
 import { fetchClientes, formatDateBR, normalizeTime, todayISO } from "@/lib/apontamentos";
+import { nomeCurto } from "@/lib/pendencias";
 import { deleteAgendamentoOffline, saveAgendamentoOffline } from "@/lib/offline";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -206,18 +207,7 @@ function Agenda() {
       subtitle={`${agendamentos.filter((item) => !item.concluido).length} atendimento(s) pendente(s)`}
       action={<Button size="icon" className="rounded-full" aria-label="Novo agendamento" onClick={openNew}><Plus className="h-5 w-5" /></Button>}
     >
-      <div className="ios-group flex items-center justify-between gap-3 px-4 py-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary"><CalendarCheck className="h-5 w-5" /></span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">Próximos atendimentos</p>
-            <p className="truncate text-xs text-muted-foreground">Organizados por data e horário</p>
-          </div>
-        </div>
-        <Button variant="ghost" className="shrink-0 px-2 text-xs" onClick={() => setShowCompleted((value) => !value)}>
-          {showCompleted ? "Ocultar feitos" : "Ver feitos"}
-        </Button>
-      </div>
+      {agendamentos.some((item) => item.concluido) ? <Button variant="ghost" size="sm" className="-mb-3 ml-auto flex text-primary" onClick={() => setShowCompleted((value) => !value)}>{showCompleted ? "Ocultar feitos" : "Ver feitos"}</Button> : null}
 
       {isLoading ? <p className="px-1 text-sm text-muted-foreground">Carregando...</p> : groups.length === 0 ? (
         <div className="ios-group px-5 py-8 text-center">
@@ -227,9 +217,9 @@ function Agenda() {
         </div>
       ) : groups.map(([date, items]) => (
         <Section key={date} title={date === todayISO() ? `Hoje · ${formatDateBR(date)}` : formatDateBR(date)}>
-          <ul className="space-y-2">
+          <ul className="-my-3 divide-y divide-border">
             {items.map((item) => (
-              <li key={item.id} className={`rounded-xl bg-secondary/55 p-3 ${item.concluido ? "opacity-55" : ""}`}>
+              <li key={item.id} className={`py-3 ${item.concluido ? "opacity-55" : ""}`}>
                 <div className="flex items-start gap-3">
                   <Button
                     type="button"
@@ -244,7 +234,7 @@ function Agenda() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className={`truncate text-sm font-semibold ${item.concluido ? "line-through" : ""}`}>{item.clientes?.nome ?? "Cliente"}</p>
+                        <p className={`truncate text-sm font-semibold ${item.concluido ? "line-through" : ""}`}>{item.clientes ? nomeCurto(item.clientes.nome) : "Cliente"}</p>
                         {item.horario ? <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-primary"><Clock3 className="h-3.5 w-3.5" />{normalizeTime(item.horario)}</p> : null}
                       </div>
                       <div className="flex shrink-0 gap-0.5">
@@ -262,7 +252,7 @@ function Agenda() {
                     {item.maquina_servico ? <p className="mt-2 text-sm text-muted-foreground">{item.maquina_servico}</p> : null}
                     {item.observacoes ? <p className="mt-1 text-xs text-muted-foreground">{item.observacoes}</p> : null}
                     {!item.concluido ? (
-                      <Button asChild variant="secondary" className="mt-3 h-10 rounded-xl px-3">
+                      <Button asChild variant="outline" className="mt-3 h-11 rounded-xl px-4">
                         <Link to="/novo" search={{ data: dataInicialDoAgendamento(item, todayISO()), cliente: item.cliente_id, servico: item.maquina_servico ?? undefined, agenda: item.id, orcamento: undefined }}>
                           <Play className="mr-1.5 h-4 w-4" /> Iniciar apontamento
                         </Link>

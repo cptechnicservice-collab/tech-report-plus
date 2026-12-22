@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { nomeCurto } from "@/lib/pendencias";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Save, Trash2 } from "lucide-react";
@@ -75,9 +76,8 @@ export function RecebimentosAvulsosSection({ clienteId, periodo, inicio, fim, bu
   return <Section title="Recebimentos avulsos" hint={formatCurrency(totalRecebimentosAvulsos(filtered))}>
     {isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : error ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar os recebimentos.</p> : filtered.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum recebimento avulso no período.</p> : <ul className="divide-y divide-border">
       {filtered.slice(0, visible).map((item) => <li key={item.id} className="py-3">
-        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-sm font-semibold">{nome(item)}</p><p className="mt-1 text-xs text-muted-foreground">Recebimento avulso · {formatDateBR(item.data_recebimento)}</p><p className="text-xs text-muted-foreground">{formasPagamento.find((forma) => forma.value === item.forma_pagamento)?.label ?? item.forma_pagamento ?? "Não informada"}</p></div><p className="shrink-0 text-sm font-bold tabular-nums text-success">{formatCurrency(item.valor)}</p></div>
-        {item.observacao ? <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{item.observacao}</p> : null}
-        {editable ? <div className="mt-2 flex justify-end gap-2"><Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Editar recebimento de ${nome(item)}`} onClick={() => setEditing(item)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label={`Excluir recebimento de ${nome(item)}`} onClick={() => setDeleting(item)}><Trash2 className="h-4 w-4" /></Button></div> : null}
+        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{nomeCurto(nome(item))}</p><p className="mt-0.5 text-xs text-muted-foreground">{formatDateBR(item.data_recebimento)} · {formasPagamento.find((forma) => forma.value === item.forma_pagamento)?.label ?? item.forma_pagamento ?? "Forma não informada"}</p>{item.observacao ? <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">{item.observacao}</p> : null}</div>
+          <div className="flex shrink-0 items-center"><p className="text-sm font-bold tabular-nums text-success">{formatCurrency(item.valor)}</p>{editable ? <><Button variant="ghost" size="icon" className="-my-2 h-11 w-11" aria-label={`Editar recebimento de ${nome(item)}`} onClick={() => setEditing(item)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="-my-2 -mr-3 h-11 w-11 text-destructive" aria-label={`Excluir recebimento de ${nome(item)}`} onClick={() => setDeleting(item)}><Trash2 className="h-4 w-4" /></Button></> : null}</div></div>
       </li>)}
     </ul>}
     {filtered.length > visible ? <Button variant="outline" className="w-full" onClick={() => setVisible((count) => count + 20)}>Mostrar mais</Button> : null}

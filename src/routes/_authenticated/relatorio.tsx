@@ -505,7 +505,7 @@ function Relatorio() {
                     key={`${atendimento.inicio}-${atendimento.fim}`}
                     type="button"
                     variant="ghost"
-                    className={`h-11 w-full justify-start rounded-none px-3 text-sm font-medium ${selected ? "bg-secondary" : ""}`}
+                    className={`h-11 w-full justify-start rounded-none px-3 text-sm font-medium ${selected ? "bg-accent text-accent-foreground" : ""}`}
                     aria-pressed={selected}
                     onClick={() => selectAtendimento(atendimento)}
                   >

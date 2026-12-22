@@ -387,6 +387,8 @@ body:has(.app-page):not(:has(.bottom-nav)) { --bottom-nav-clearance: 0rem; }
 .dark .text-warning-foreground:not(.bg-warning) { color: var(--warning); }
 /* Amber text is too light on white; use the readable tone there. */
 :root:not(.dark) .text-warning { color: var(--attention); }
+/* "secondary" is as light or dark as the card itself: as a box it would hide what is selected. */
+.app-page :is(div, li, span, p)[class*="bg-secondary"] { background-color: var(--muted); }
 /* Buttons already have a gap; the icon margin doubled it. */
 [class*="gap-2"] > svg[class*="mr-"] { margin-right: 0; }
 .rodape-formulario { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }

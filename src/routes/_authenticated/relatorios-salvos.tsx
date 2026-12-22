@@ -28,7 +28,8 @@ import { salvarArquivo } from "@/lib/arquivos";
 import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/components/ParcelamentoEditor";
 import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
-import { generateClientReport, generatePaymentReceipt } from "@/lib/pdf-report";
+import { guardarPdfEnviado } from "@/lib/pdf-enviados";
+import { generateClientReport, generatePaymentReceipt, relatorioParaArquivo } from "@/lib/pdf-report";
 import { alertaApontamentosRelatorio, fetchRelatoriosComApontamentos, etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, saldoRelatorio, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
 
 type DespesaEditavel = Omit<DespesaRelatorio, "valor"> & { valor: string; anexos: AnexoDespesa[] };
@@ -291,6 +292,14 @@ function RelatoriosSalvos() {
         item.numero_relatorio,
         item.desconto,
         { cotacaoUsd: item.cotacao_usd ?? null, cotacaoData: item.cotacao_data ?? null },
+        "",
+        (pdf) => {
+          const novo = summary.status_relatorio === "pendente";
+          toast("Este PDF foi enviado ao cliente?", { duration: 15_000, action: { label: novo ? "Marcar enviado" : "Guardar cópia", onClick: () => {
+            if (novo) saveStatusRelatorio.mutate({ item: summary, value: "aguardando_pagamento", pdf });
+            else guardarPdfEnviado(pdf, summary).then(() => toast.success("Cópia original guardada")).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Não foi possível guardar o PDF"));
+          } } });
+        },
       );
     } catch (error) {
       toast.error(error instanceof Error ? `Não foi possível gerar o PDF: ${error.message}` : "Não foi possível gerar o PDF");
@@ -355,8 +364,16 @@ function RelatoriosSalvos() {
   });
 
   const saveStatusRelatorio = useMutation({
-    mutationFn: async ({ item, value }: { item: RelatorioResumo; value: StatusRelatorio }) =>
-      saveRelatorioOffline({ ...await fetchRelatorioSalvo(item.id), status_relatorio: value }),
+    mutationFn: async ({ item, value, pdf }: { item: RelatorioResumo; value: StatusRelatorio; pdf?: File }) => {
+      const completo = await fetchRelatorioSalvo(item.id);
+      const result = await saveRelatorioOffline({ ...completo, status_relatorio: value });
+      // The customer's copy is kept exactly as sent, whatever changes later in the app.
+      if (value === "aguardando_pagamento" && completo.status_relatorio === "pendente") {
+        try { await guardarPdfEnviado(pdf ?? await relatorioParaArquivo(completo), completo); }
+        catch (error) { toast.warning(`O relatório foi marcado, mas o PDF original não foi guardado${error instanceof Error ? `: ${error.message}` : ""}`); }
+      }
+      return result;
+    },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
       void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] });
@@ -673,7 +690,7 @@ function RelatoriosSalvos() {
                     <Button asChild variant="outline" className="h-10 rounded-xl"><Link to="/relatorio" search={{ relatorio: item.id }}><FilePenLine className="mr-2 h-4 w-4" />Editar</Link></Button>
                     <Button variant="outline" className="h-10 rounded-xl" onClick={() => openRecebimento(item)}><HandCoins className="mr-2 h-4 w-4" />Recebimento</Button>
                     <Button variant="outline" className="h-10 rounded-xl" onClick={() => openObservacao(item)}><MessageSquareText className="mr-2 h-4 w-4" />Valores e obs.</Button>
-                    <Button variant="outline" className="h-10 rounded-xl" onClick={() => setVersoesDe(item)}><History className="mr-2 h-4 w-4" />Versões</Button>
+                    <Button variant="outline" className="h-10 rounded-xl" onClick={() => setVersoesDe(item)}><History className="mr-2 h-4 w-4" />Histórico</Button>
                     <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === item.id} onClick={() => void generate(item)}><Download className="mr-2 h-4 w-4" />Relatório</Button>
                     {item.valor_recebido > 0 ? <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === `recibo-${item.id}`} onClick={() => void generateReceipt(item)}><ReceiptText className="mr-2 h-4 w-4" />Recibo</Button> : <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} vai para a Lixeira. Os apontamentos originais não serão apagados. Você pode recuperar em Mais → Lixeira.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
                     {item.valor_recebido > 0 ? <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="col-span-2 h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} vai para a Lixeira. Os apontamentos originais não serão apagados. Você pode recuperar em Mais → Lixeira.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> : null}

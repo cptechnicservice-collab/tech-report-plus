@@ -6,7 +6,7 @@ recebimentos e parcelas. Os dados locais e a fila de sincronização permitem tr
 sem internet, mantendo o isolamento por usuário. O status operacional do relatório
 é independente do status financeiro.
 
-**Aplicativo:** https://tech-report-plus.lovable.app
+**Aplicativo:** https://cptechnic-horas.lovable.app
 
 ## Desenvolvimento local
 
@@ -81,7 +81,7 @@ para esta reorganização de código.
 
 `src/lib/offline.ts` e `src/lib/pdf-report.ts` são interfaces públicas estáveis.
 Os módulos auxiliares separam armazenamento/cache, fila, sincronização, operações
-por entidade e montagem de documentos (utilitários, cabeçalho, layout e tabelas).
+por entidade e montagem de documentos (utilitários, folha padrão em `pdf-kit.ts` e tabelas).
 
 O worker do aplicativo é gerado pelo `vite-plugin-pwa` durante o build, em `/sw.js`.
 A versão dos caches vem do identificador de CI, ou de um identificador do build.

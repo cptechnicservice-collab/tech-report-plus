@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCheck, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { formatDateBR } from "@/lib/apontamentos";
+import { hashArquivo, obterArquivoDataUrl } from "@/lib/arquivos";
 import { formatCurrency } from "@/lib/financeiro";
+import { listarPdfsEnviados, type PdfEnviado } from "@/lib/pdf-enviados";
 import { generateClientReport } from "@/lib/pdf-report";
+import { shareOrDownloadBlob } from "@/lib/pdf-report.utils";
 import type { RelatorioResumo } from "@/lib/relatorios";
 import { listarVersoesRelatorio, obterVersaoRelatorio, restaurarVersaoRelatorio, type VersaoRelatorio } from "@/lib/versoes";
 
@@ -29,6 +32,18 @@ export function VersoesRelatorioSheet({ relatorio, onClose }: { relatorio: Relat
     },
     onError: (error) => toast.error(`Não foi possível gerar o PDF: ${mensagem(error)}`),
   });
+  const enviados = useQuery({ queryKey: ["relatorio-enviados", relatorio.id], queryFn: () => listarPdfsEnviados(relatorio.id), networkMode: "always", retry: false, staleTime: 0, gcTime: 0 });
+  const original = useMutation({
+    networkMode: "always",
+    mutationFn: async (item: PdfEnviado) => {
+      const conteudo = await obterArquivoDataUrl(item.arquivo);
+      if (!conteudo) throw new Error("O arquivo não está disponível agora. Tente com internet.");
+      const blob = await (await fetch(conteudo)).blob();
+      if (await hashArquivo(blob) !== item.sha256) throw new Error("O arquivo guardado não confere com o original enviado.");
+      await shareOrDownloadBlob(new Blob([blob], { type: "application/pdf" }), `${item.numero_relatorio ?? "relatorio"}_enviado_${item.enviado_em.slice(0, 10)}.pdf`, `Enviado em ${quando(item.enviado_em)}`);
+    },
+    onError: (error) => toast.error(mensagem(error)),
+  });
   const restaurar = useMutation({
     networkMode: "always",
     mutationFn: (versao: VersaoRelatorio) => restaurarVersaoRelatorio(versao.id),
@@ -43,10 +58,17 @@ export function VersoesRelatorioSheet({ relatorio, onClose }: { relatorio: Relat
     <Drawer open onOpenChange={(open) => { if (!open) onClose(); }} shouldScaleBackground={false}>
       <DrawerContent className="mx-auto max-w-lg bg-card">
         <DrawerHeader className="text-left">
-          <DrawerTitle>Versões do relatório</DrawerTitle>
+          <DrawerTitle>Histórico do relatório</DrawerTitle>
           <DrawerDescription>{relatorio.cliente_nome} · Atual: {formatCurrency(relatorio.total_geral)}</DrawerDescription>
         </DrawerHeader>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-2 pt-3">
+          <h3 className="text-sm font-semibold">PDFs enviados ao cliente</h3>
+          {enviados.data?.length ? enviados.data.map((item) => <button key={item.id} type="button" disabled={original.isPending} onClick={() => original.mutate(item)} className="press flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border px-4 py-3 text-left">
+            <FileCheck className="h-5 w-5 shrink-0 text-success" />
+            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Enviado em {quando(item.enviado_em)}</span><span className="block text-xs text-muted-foreground">Original guardado, sem alterações</span></span>
+            <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(item.total_geral)}</span>
+          </button>) : <p className="text-sm text-muted-foreground">{enviados.isLoading ? "Carregando…" : enviados.isError ? mensagem(enviados.error) : "Nenhum ainda. O app guarda o PDF quando você marca o relatório como enviado."}</p>}
+          <h3 className="pt-2 text-sm font-semibold">Versões anteriores</h3>
           {versoes.isLoading ? <p className="py-6 text-center text-sm text-muted-foreground">Carregando…</p> : null}
           {versoes.isError ? <p className="py-6 text-center text-sm text-muted-foreground">{mensagem(versoes.error)}</p> : null}
           {versoes.data?.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma versão anterior. O app guarda uma cópia a cada alteração feita a partir de 22/12/2026.</p> : null}

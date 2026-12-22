@@ -263,7 +263,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     setForm((prev) => ({ ...prev, usar_valores_cliente: escolhaValoresCliente(undefined, temTabelaCliente, escolhaManual.current) }));
   }, [apontamento, form.cliente_id, temTabelaCliente]);
   const { data: pecas = [] } = useQuery({ queryKey: ["pecas"], queryFn: fetchPecas });
-  const { data: apontamentoPecas = [], isFetched: partsFetched } = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas });
+  const { data: apontamentoPecas = [], isSuccess: partsFetched } = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas });
   const { data: sourceAgenda } = useQuery({ queryKey: ["agendamento", draft?.agendaId], queryFn: () => fetchAgendamento(draft?.agendaId ?? ""), enabled: Boolean(draft?.agendaId) });
   const { data: sourceQuote, isFetched: sourceQuoteFetched } = useQuery({ queryKey: ["orcamento", draft?.orcamentoId], queryFn: () => fetchOrcamento(draft?.orcamentoId ?? ""), enabled: Boolean(draft?.orcamentoId) });
   const draftReady = apontamento ? partsFetched && partsInitialized : draft?.orcamentoId ? sourceQuoteFetched && partsInitialized : true;
@@ -442,7 +442,9 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     onError: (error) => toast.error(`Não foi possível excluir${errorReason(error)}`),
   });
 
+  // Without the saved parts loaded, saving would erase them.
   const podeSalvar = Boolean(
+    draftReady &&
     form.cliente_id &&
       form.data &&
       !validacoes.trabalhoIncompleto &&
@@ -556,9 +558,10 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
           </section>
 
           <div className={footerClass}>
-            <Button type="button" className="h-14 w-full rounded-2xl text-base font-semibold" onClick={continuar}>
-              Continuar <ChevronRight className="ml-1 h-5 w-5" />
-            </Button>
+            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+              <Button type="button" variant="outline" className="h-14 rounded-2xl text-base font-semibold" disabled={salvar.isPending || (!step1Errors.length && !podeSalvar)} onClick={() => { if (step1Errors.length) continuar(); else salvar.mutate(); }}>Salvar já</Button>
+              <Button type="button" className="h-14 rounded-2xl text-base font-semibold" onClick={continuar}>Continuar <ChevronRight className="h-5 w-5" /></Button>
+            </div>
           </div>
         </>
       ) : (
@@ -674,7 +677,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
           <div className={footerClass}>
             <div className="flex items-baseline justify-between gap-3"><span className="text-sm text-muted-foreground">Total do dia{usd > 0 ? <span className="block text-xs">US$ convertido no relatório</span> : null}</span><span className="text-right"><span className="font-display text-xl font-bold tabular-nums">{formatCurrency(valorDoDia)}</span>{usd > 0 ? <span className="block text-sm font-semibold text-success tabular-nums">+ {formatUsd(usd)}</span> : null}</span></div>
             {!validation.success ? <Warning>{validation.error.issues[0]?.message}</Warning> : null}
-            {!podeSalvar && validation.success ? <p className="text-center text-xs text-muted-foreground">Confira o atendimento na etapa 1 e as quantidades das peças.</p> : null}
+            {!podeSalvar && validation.success ? <p className="text-center text-xs text-muted-foreground">{draftReady ? "Confira o atendimento na etapa 1 e as quantidades das peças." : "Carregando as peças deste apontamento…"}</p> : null}
             <Button className="h-14 w-full rounded-2xl text-base font-semibold" disabled={!podeSalvar || salvar.isPending} onClick={() => salvar.mutate()}>
               {apontamento ? "Salvar alterações" : "Salvar apontamento"}
             </Button>

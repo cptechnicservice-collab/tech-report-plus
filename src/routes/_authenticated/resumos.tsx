@@ -277,7 +277,7 @@ function Resumos() {
         >
           <ChevronLeft className="h-5 w-5" />
         </Button>
-        <p className="text-sm font-semibold capitalize">{periodoLabel}</p>
+        <p className="text-sm font-semibold first-letter:uppercase">{periodoLabel}</p>
         <Button
           type="button"
           variant="ghost"

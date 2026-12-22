@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
+import { PreviaPdf } from "@/components/PreviaPdf";
 import { resolveNavigationAccess } from "@/lib/navigation-access";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -10,5 +11,5 @@ export const Route = createFileRoute("/_authenticated")({
     if (access?.status !== "approved") throw redirect({ to: "/acesso-pendente" });
     return { user: identity.user, offline: identity.offline, access };
   },
-  component: () => <Outlet />,
+  component: () => <><Outlet /><PreviaPdf /></>,
 });

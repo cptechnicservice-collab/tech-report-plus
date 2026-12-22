@@ -2,7 +2,7 @@ import { ArquivoImagem } from "@/components/ArquivoImagem";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Package, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ImagePlus, Package, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/PageShell";
@@ -101,22 +101,16 @@ function Pecas() {
         {busca ? <Button type="button" variant="ghost" size="icon" aria-label="Limpar busca" onClick={() => setBusca("")} className="absolute right-1.5 top-1/2 h-10 w-10 -translate-y-1/2 rounded-full"><X className="h-4 w-4" /></Button> : null}
       </div>
 
-      <Button className="h-14 w-full rounded-xl shadow-glow" onClick={openNew}><Package className="mr-2 h-5 w-5" /> Cadastrar peça</Button>
-
       {isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : lista.length === 0 ? (
         <div className="ios-group px-5 py-10 text-center"><Package className="mx-auto h-9 w-9 text-muted-foreground" /><p className="mt-3 font-semibold">Nenhuma peça encontrada</p><p className="mt-1 text-sm text-muted-foreground">Cadastre uma peça para começar.</p></div>
       ) : (
-        <ul className="space-y-3">
-          {lista.map((item) => <li key={item.id} className="ios-group p-4">
-            <div className="flex items-start gap-3">
+        <ul className="ios-group divide-y divide-border">
+          {lista.map((item) => <li key={item.id} className="flex items-center gap-1 pr-1">
+            <button type="button" className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left" aria-label={`Editar ${item.descricao}`} onClick={() => void fetchPeca(item.id).then((complete) => { setDraft(draftFrom(complete)); setEditing(complete); }).catch(() => toast.error("Não foi possível abrir a peça"))}>
               <PecaPhoto id={item.id} />
-              <div className="min-w-0 flex-1"><p className="font-semibold leading-snug">{item.descricao}</p><p className="mt-0.5 text-sm text-muted-foreground">{item.codigo || "Sem código"}</p></div>
-              <div className="flex shrink-0">
-                <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full" aria-label="Editar peça" onClick={() => void fetchPeca(item.id).then((complete) => { setDraft(draftFrom(complete)); setEditing(complete); }).catch(() => toast.error("Não foi possível abrir a peça"))}><Pencil className="h-4 w-4" /></Button>
-                <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 rounded-full text-destructive" aria-label="Excluir peça"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir peça?</AlertDialogTitle><AlertDialogDescription>“{item.descricao}” será removida do catálogo.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-              </div>
-            </div>
-            <div className="mt-4 flex items-end justify-between gap-3 border-t border-border pt-3"><div><p className="text-xs text-muted-foreground">Preço por {item.unidade}</p><p className="mt-0.5 text-lg font-semibold text-primary">{money(item.preco)}</p></div>{item.observacoes ? <p className="max-w-[48%] truncate text-right text-xs text-muted-foreground">{item.observacoes}</p> : null}</div>
+              <span className="min-w-0 flex-1"><span className="line-clamp-2 text-sm font-semibold leading-snug">{item.descricao}</span><span className="mt-0.5 block truncate text-xs text-muted-foreground">{item.codigo || "Sem código"}{item.observacoes ? ` · ${item.observacoes}` : ""}</span><span className="mt-1 block text-sm font-semibold tabular-nums text-primary">{money(item.preco)}<span className="font-normal text-muted-foreground"> / {item.unidade}</span></span></span>
+            </button>
+            <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" size="icon" className="h-11 w-11 rounded-full text-destructive" aria-label="Excluir peça"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir peça?</AlertDialogTitle><AlertDialogDescription>“{item.descricao}” será removida do catálogo.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
           </li>)}
         </ul>
       )}
