@@ -82,63 +82,58 @@
   --color-highlight-foreground: var(--highlight-foreground);
   --font-sans: var(--font-app);
   --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-header-muted: var(--header-muted);
+  --color-header-ok: var(--header-ok);
+  --color-header-warn: var(--header-warn);
+  --color-attention: var(--attention);
+  --color-attention-bg: var(--attention-bg);
   --color-hero: var(--hero);
-  --color-hero-strip: var(--hero-strip);
-  --color-hero-bar: var(--hero-bar);
-  --color-hero-pill: var(--hero-pill);
-  --color-hero-label: var(--hero-label);
-  --color-hero-glow: var(--hero-glow);
-  --color-money: var(--money);
   --color-nav-active: var(--nav-active);
   --color-brand-line: var(--brand-line);
-  --shadow-card: 0 2px 3px oklch(0.161 0.008 285.4 / 2%), 0 6px 20px oklch(0.161 0.008 285.4 / 3%);
+  --shadow-card: 0 1px 2px oklch(0.195 0.013 264.2 / 4%);
   --shadow-nav: 0 8px 32px oklch(0.161 0.008 285.4 / 12%);
   --shadow-glow: 0 14px 30px -12px color-mix(in oklab, var(--primary) 60%, transparent);
 }
 
 :root {
-  --radius: 1rem;
+  --radius: 0.75rem;
   --font-app:
     "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --background: oklch(0.976 0.003 264.5);
-  --foreground: oklch(0.161 0.008 285.4);
+  --background: oklch(0.967 0.003 264.5);
+  --foreground: oklch(0.195 0.013 264.2);
   --surface: oklch(1 0 0);
-  --tint: oklch(0.956 0.021 271.2);
-  --chip: oklch(0.97 0.005 250);
-  --icon-bg: oklch(0.956 0.021 271.2);
+  --tint: oklch(0.94 0.025 268.8);
+  --chip: oklch(0.945 0.005 264.5);
+  --icon-bg: oklch(0.94 0.025 268.8);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.161 0.008 285.4);
+  --card-foreground: oklch(0.195 0.013 264.2);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.161 0.008 285.4);
-  --primary: oklch(0.546 0.251 264.2);
+  --popover-foreground: oklch(0.195 0.013 264.2);
+  --primary: oklch(0.521 0.222 264.4);
   --primary-foreground: oklch(0.99 0.002 250);
   --secondary: oklch(1 0 0);
   --secondary-foreground: oklch(0.25 0.008 286);
-  --muted: oklch(0.96 0.006 250);
-  --muted-foreground: oklch(0.552 0.016 268.4);
+  --muted: oklch(0.945 0.005 264.5);
+  --muted-foreground: oklch(0.495 0.024 264.3);
   --accent: oklch(0.95 0.025 255);
   --accent-foreground: oklch(0.43 0.14 259);
-  --success: oklch(0.62 0.13 155);
+  --success: oklch(0.485 0.115 153.7);
   --success-foreground: oklch(0.99 0.002 250);
-  --warning: oklch(0.73 0.15 67);
+  --warning: oklch(0.755 0.149 66.3);
   --warning-foreground: oklch(0.25 0.05 55);
-  --info: oklch(0.61 0.14 245);
+  --info: oklch(0.521 0.222 264.4);
   --info-foreground: oklch(0.99 0.002 250);
-  --destructive: oklch(0.634 0.218 29);
+  --destructive: oklch(0.539 0.194 26.7);
   --destructive-foreground: oklch(0.99 0.002 250);
-  --border: oklch(0.161 0.008 285.4 / 6%);
-  --input: oklch(0.161 0.008 285.4 / 8%);
-  --ring: oklch(0.546 0.251 264.2);
-  --hero: oklch(0.157 0.013 284.9);
-  --hero-strip: oklch(0.202 0.010 285.5);
-  --hero-bar: oklch(0.229 0.010 285.6);
-  --hero-pill: oklch(0.253 0.011 278.1);
-  --hero-label: oklch(0.591 0.006 286.2);
-  --hero-glow: oklch(0.44 0.16 266.6);
-  --money: oklch(0.941 0.199 121.5);
+  --border: oklch(0.918 0.008 260.7);
+  --input: oklch(0.88 0.01 260.7);
+  --ring: oklch(0.521 0.222 264.4);
+  --hero: oklch(0.468 0.217 264.3);
   --nav-active: oklch(0.955 0.001 286.4);
   --brand-line: oklch(0.6 0.22 255);
-  --bottom-nav-clearance: calc(7rem + env(safe-area-inset-bottom));
+  --bottom-nav-clearance: calc(5.25rem + env(safe-area-inset-bottom));
   --chart-1: oklch(0.53 0.135 252);
   --chart-2: oklch(0.72 0.15 60);
   --chart-3: oklch(0.62 0.13 155);
@@ -152,10 +147,62 @@
   --sidebar-accent-foreground: oklch(0.32 0.035 255);
   --sidebar-border: oklch(0.918 0.008 250);
   --sidebar-ring: oklch(0.53 0.135 252);
-  --brand-header: oklch(0.13 0.006 260);
+  --brand-header: oklch(0.468 0.217 264.3);
   --brand-header-foreground: oklch(0.99 0.002 250);
   --highlight: oklch(0.92 0.045 55);
   --highlight-foreground: oklch(0.34 0.075 44);
+  --header: oklch(0.468 0.217 264.3);
+  --header-foreground: oklch(1 0 0);
+  --header-muted: oklch(0.9 0.045 270);
+  --header-ok: oklch(0.83 0.125 157.9);
+  --header-warn: oklch(0.82 0.13 70);
+  --attention: oklch(0.48 0.115 55);
+  --attention-bg: oklch(0.95 0.045 78);
+  --brand-mark: oklch(0.157 0.013 284.9);
+}
+
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.159 0.009 264.3);
+  --foreground: oklch(0.964 0.006 264.5);
+  --surface: oklch(0.212 0.013 258.4);
+  --tint: oklch(0.279 0.062 265.9);
+  --chip: oklch(0.258 0.019 258.4);
+  --icon-bg: oklch(0.279 0.062 265.9);
+  --card: oklch(0.212 0.013 258.4);
+  --card-foreground: oklch(0.964 0.006 264.5);
+  --popover: oklch(0.212 0.013 258.4);
+  --popover-foreground: oklch(0.964 0.006 264.5);
+  --primary: oklch(0.694 0.16 264.5);
+  --primary-foreground: oklch(0.176 0.039 264.4);
+  --secondary: oklch(0.212 0.013 258.4);
+  --secondary-foreground: oklch(0.964 0.006 264.5);
+  --muted: oklch(0.258 0.019 258.4);
+  --muted-foreground: oklch(0.716 0.027 261.1);
+  --accent: oklch(0.279 0.062 265.9);
+  --accent-foreground: oklch(0.878 0.053 270);
+  --success: oklch(0.772 0.143 158.3);
+  --success-foreground: oklch(0.176 0.039 264.4);
+  --warning: oklch(0.768 0.146 67.9);
+  --info: oklch(0.694 0.16 264.5);
+  --info-foreground: oklch(0.176 0.039 264.4);
+  --destructive: oklch(0.733 0.164 26.2);
+  --destructive-foreground: oklch(0.176 0.039 26);
+  --border: oklch(0.299 0.022 259.4);
+  --input: oklch(0.36 0.025 259.4);
+  --ring: oklch(0.694 0.16 264.5);
+  --header: oklch(0.224 0.051 267.3);
+  --header-muted: oklch(0.802 0.041 268.5);
+  --attention: oklch(0.82 0.12 74);
+  --attention-bg: oklch(0.31 0.045 70);
+  --hero: oklch(0.224 0.051 267.3);
+  --brand-header: oklch(0.224 0.051 267.3);
+  --highlight: oklch(0.31 0.045 70);
+  --highlight-foreground: oklch(0.9 0.06 74);
+  --nav-active: oklch(0.258 0.019 258.4);
+  --chart-1: oklch(0.694 0.16 264.5);
+  --chart-3: oklch(0.772 0.143 158.3);
 }
 
 @layer base {
@@ -231,8 +278,8 @@
 
 @utility card-surface {
   background-color: var(--color-card);
-  border: 0.5px solid var(--color-border);
-  border-radius: 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1.25rem;
   box-shadow: var(--shadow-card);
   transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
@@ -240,7 +287,7 @@
 @utility ios-group {
   background-color: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: 1.5rem;
+  border-radius: 1.25rem;
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
@@ -269,40 +316,8 @@
 }
 
 @layer components {
-  .more-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 0.65rem;
-    min-height: 104px;
-    padding: 1rem;
-    border: 0.5px solid var(--border);
-    border-radius: 24px;
-    background: var(--card);
-    box-shadow: var(--shadow-card);
-    font-size: 0.8rem;
-    line-height: 1.35;
-    font-weight: 600;
-    transition: transform 150ms ease;
-  }
-  .more-tile:active { transform: scale(0.985); }
-  .more-icon {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    flex-shrink: 0;
-    border-radius: 14px;
-    background: var(--icon-bg);
-    color: var(--primary);
-  }
-  .more-icon svg { width: 22px; height: 22px; }
-  .app-page > header > div:last-child button,
-  .app-page > header > div:last-child a:not(.brand-mark) {
-    min-height: 44px;
-    border-radius: 14px;
-  }
+  .app-header { background: var(--header); color: var(--header-foreground); }
+  .app-header-volta { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -0.75rem; margin-right: -0.5rem; flex-shrink: 0; }
   .app-page button, .keyboard-panel button { min-height: 44px; }
   .app-page button[class*="w-9"], .app-page button[class*="w-10"] { min-width: 44px; }
   .app-page main > .sticky,
@@ -311,7 +326,7 @@
   }
   .app-page .bg-icon-bg, .app-page .bg-tint { color: var(--primary); }
   .app-page main > section[class*="bg-brand-header"] {
-    border-radius: 32px;
+    border-radius: 1.25rem;
     background: var(--hero);
   }
   .keyboard-panel [role="heading"] { font-family: var(--font-display); }
@@ -323,8 +338,8 @@
     flex-shrink: 0;
     place-items: center;
     border-radius: 1.125rem;
-    background: var(--hero);
-    color: var(--primary-foreground);
+    background: var(--brand-mark);
+    color: var(--header-foreground);
     font-size: 1.3rem;
     font-weight: 700;
   }
@@ -335,31 +350,6 @@
     height: 3px;
     border-radius: 2px;
     background: var(--brand-line);
-  }
-  .month-hero {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    border-radius: 2rem;
-    background: var(--hero);
-    color: var(--primary-foreground);
-  }
-  .month-hero::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: radial-gradient(ellipse at 100% 0%, color-mix(in oklab, var(--hero-glow) 55%, transparent), transparent 65%);
-  }
-  .month-hero::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background-image: linear-gradient(var(--primary-foreground) 1px, transparent 1px), linear-gradient(90deg, var(--primary-foreground) 1px, transparent 1px);
-    background-size: 28px 28px;
-    opacity: 0.06;
-    mask-image: linear-gradient(to bottom, var(--foreground), transparent 85%);
   }
   .floating-label {
     position: absolute;
@@ -379,3 +369,23 @@
   }
 }
 
+/* Unlayered on purpose: these must win over utility classes on every screen. */
+.app-header-acoes :is(button, a) {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--header-foreground) 16%, transparent);
+  color: var(--header-foreground);
+  box-shadow: none;
+}
+body:has(.offline-pill) .app-header { padding-top: calc(env(safe-area-inset-top) + 2.75rem); }
+body:has(.bottom-nav[data-com-novo="true"]) { --bottom-nav-clearance: calc(9.25rem + env(safe-area-inset-bottom)); }
+.app-page .sticky.z-30 { bottom: calc(var(--bottom-nav-clearance) - 1rem); }
+.dark .keyboard-overlay { background-color: oklch(0 0 0 / 65%); }
+/* Dark text for solid amber only; on tinted amber the text itself is amber. */
+.dark .text-warning-foreground:not(.bg-warning) { color: var(--warning); }
+/* Amber text is too light on white; use the readable tone there. */
+:root:not(.dark) .text-warning { color: var(--attention); }
+/* Buttons already have a gap; the icon margin doubled it. */
+[class*="gap-2"] > svg[class*="mr-"] { margin-right: 0; }

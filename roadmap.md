@@ -297,3 +297,4 @@
 - [x] Versões dos relatórios com PDF identificado, confirmação de totais e aviso para concluído ou com pagamento.
 - [x] Backup JSON completo com arquivos opcionais, análise por tabela, formato antigo e restauração somente de registros ausentes.
 - [x] Testes PostgreSQL isolados e unitários criados antes das funções; 351 testes aprovados, typecheck e build verificados. Sem navegador, dados reais alterados ou publicação.
+- [x] Visual novo, parte 1: tokens claro/escuro, aparência automática, início, menu e navegação

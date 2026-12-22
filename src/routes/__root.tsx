@@ -24,6 +24,7 @@ import { clearConfirmedUser, rememberConfirmedUser } from "../lib/auth-session";
 import { useKeyboardInset } from "../hooks/use-keyboard-inset";
 import { ACCESS_REJECTED_EVENT, ACCESS_UPDATED_EVENT, invalidateNavigationAccess, revalidateNavigationAccess } from "../lib/navigation-access";
 import { shouldPersistQuery } from "../lib/query-persistence";
+import { acompanharAparencia, SCRIPT_APARENCIA } from "../lib/aparencia";
 
 function NotFoundComponent() {
   return (
@@ -101,7 +102,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "CP Horas" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
-      { name: "theme-color", content: "#f6f7f9" },
+      { name: "theme-color", content: "#1747D1" },
       { name: "format-detection", content: "telephone=no" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -124,8 +125,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_APARENCIA }} />
         <HeadContent />
       </head>
       <body>
@@ -138,6 +140,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   useKeyboardInset();
+  useEffect(() => acompanharAparencia(), []);
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });

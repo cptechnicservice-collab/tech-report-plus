@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, Square, FileText, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import { Check, Square, FileText, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -51,7 +51,7 @@ export function LembretesPainel() {
   return (
     <section className="space-y-3" aria-label="Lembretes">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"><Bell className="h-5 w-5 text-primary" />Lembretes {active.length > 0 ? <span className="text-sm text-muted-foreground">({active.length})</span> : null}</h2>
+        <h2 className="flex items-center gap-2 px-1 text-sm font-semibold">Lembretes {active.length > 0 ? <span className="font-sans font-normal text-muted-foreground">· {active.length}</span> : null}</h2>
         <Button variant="ghost" size="sm" className="text-primary" onClick={() => start()}><Plus className="mr-1 h-4 w-4" />Adicionar</Button>
       </div>
       <div className="flex flex-wrap gap-2">

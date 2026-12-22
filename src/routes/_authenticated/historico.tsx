@@ -29,6 +29,7 @@ import {
 } from "@/lib/apontamentos";
 
 export const Route = createFileRoute("/_authenticated/historico")({
+  validateSearch: (search: Record<string, unknown>): { sem?: boolean } => (search["sem"] === true || search["sem"] === "true" ? { sem: true } : {}),
   head: () => ({
     meta: [
       { title: "Histórico de apontamentos — CP TECHNIC Horas" },
@@ -49,20 +50,22 @@ export const Route = createFileRoute("/_authenticated/historico")({
 });
 
 function Historico() {
+  // Opened from the home screen: every entry without a report, in any month.
+  const { sem = false } = Route.useSearch();
   const navigate = useNavigate();
   const [modoSelecao, setModoSelecao] = useState(false);
   const [idsSelecionados, setIdsSelecionados] = useState<Set<string>>(new Set());
   const [confirmarInclusao, setConfirmarInclusao] = useState<Apt | null>(null);
   const [visibleCount, setVisibleCount] = useState(40);
   const [busca, setBusca] = useState("");
-  const [de, setDe] = useState(() => inicioDoMes());
-  const [ate, setAte] = useState(() => fimDoMes());
+  const [de, setDe] = useState(() => (sem ? "" : inicioDoMes()));
+  const [ate, setAte] = useState(() => (sem ? "" : fimDoMes()));
   const [clienteId, setClienteId] = useState("");
   const [clienteBusca, setClienteBusca] = useState("");
   const [clienteFiltroAberto, setClienteFiltroAberto] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
-  const [somenteSemRelatorio, setSomenteSemRelatorio] = useState(false);
+  const [somenteSemRelatorio, setSomenteSemRelatorio] = useState(sem);
 
   useEffect(() => {
     const refresh = () => void getPendingApontamentoIds().then(setPendingIds);
