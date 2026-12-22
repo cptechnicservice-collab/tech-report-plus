@@ -91,10 +91,12 @@ export async function retryQueueItem(queueId: number) {
 export async function discardQueueItem(queueId: number) {
   const userId = await activeUserId();
   if (!userId) return false;
-  let mudou = false;
-  await atualizarNaFila(queueId, (item) => { mudou = item.userId === userId; return mudou ? null : item; });
-  if (mudou) emitChange();
-  return mudou;
+  const item = await (await database()).get("queue", queueId);
+  if (item?.userId !== userId) return false;
+  // Parts and quote lines of a record that stays deleted would fail forever.
+  await trocarNaFila([], (outro) => outro.queueId === queueId || (item.conflito?.tipo === "excluido" && outro.userId === userId
+    && (outro.payload?.["apontamento_id"] === item.recordId || outro.payload?.["orcamento_id"] === item.recordId)));
+  return true;
 }
 
 export async function getPendingRecordIds(entity: Entity) {

@@ -30,6 +30,11 @@ export function isNetworkError(error: unknown) {
   );
 }
 
+/** The customer or entry it belongs to is still on its way: wait in the queue instead of refusing the save. Deletes never match. */
+export function esperarNaFila(error: unknown) {
+  return isNetworkError(error) || /^insert or update on table .* violates foreign key constraint/i.test(errorMessage(error));
+}
+
 export function timeoutSignal() {
   return AbortSignal.timeout(10_000);
 }

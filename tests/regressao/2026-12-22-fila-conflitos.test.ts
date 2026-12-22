@@ -11,7 +11,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: (tabela: st
   return consulta;
 } } }));
 vi.mock("@/lib/auth-session", () => ({ activeAppUserId: async () => CONTA }));
-import { deleteApontamentoOffline, saveApontamentoOffline, saveApontamentoPecasOffline, saveOrcamentoOffline } from "@/lib/offline.records";
+import { deleteApontamentoOffline, saveClienteOffline, saveApontamentoOffline, saveApontamentoPecasOffline, saveOrcamentoOffline } from "@/lib/offline.records";
 import { discardQueueItem, enqueue, getOfflineQueueStatus, getQueueItems, retryQueueItem } from "@/lib/offline.queue";
 import { database } from "@/lib/offline.storage";
 import { syncOfflineQueue } from "@/lib/offline.sync";
@@ -90,6 +90,9 @@ test("registro excluído depois da alteração offline não ressuscita; excluir 
   internet(true); await syncOfflineQueue({ force: true });
   expect(await fimNoServidor()).toBeUndefined();
   expect((await getQueueItems())[0]).toMatchObject({ conflito: { tipo: "excluido" } });
+  internet(false); await saveApontamentoPecasOffline(APONT, [peca(31)]); internet(true);
+  await discardQueueItem((await getQueueItems()).find((item) => item.conflito)!.queueId!);
+  expect(await getQueueItems()).toEqual([]);
   internet(false); await saveApontamentoPecasOffline(APONT, [peca(31)]);
   internet(true); await deleteApontamentoOffline(APONT);
   expect(await getQueueItems()).toEqual([]);
@@ -117,6 +120,14 @@ test("orçamento: falha ao gravar os itens novos não apaga os itens que já exi
   expect(await sql("SELECT nome FROM orcamento_itens ORDER BY nome")).toEqual([{ nome: "Item 41" }, { nome: "Item 42" }]);
   await saveOrcamentoOffline(orcamento([item(42), item(43)]));
   expect(await sql("SELECT nome FROM orcamento_itens ORDER BY nome")).toEqual([{ nome: "Item 42" }, { nome: "Item 43" }]);
+});
+test("cliente novo ainda na fila: apontamento e peças salvos online esperam a vez em vez de falhar", async () => {
+  internet(false); await saveClienteOffline({ id: id(2), nome: "NOVO", ativo: true } as Parameters<typeof saveClienteOffline>[0]);
+  internet(true);
+  expect((await saveApontamentoOffline({ ...apontamento("10:00"), cliente_id: id(2) })).queued).toBe(true);
+  expect((await saveApontamentoPecasOffline(APONT, [peca(31)])).queued).toBe(true);
+  await syncOfflineQueue({ force: true });
+  expect([await fimNoServidor(), (await sql("SELECT descricao FROM apontamento_pecas")).length, await getQueueItems()]).toEqual(["10:00:00", 1, []]);
 });
 test("compara valores do app e do banco sem falsas diferenças", () => {
   expect(mesmoConteudo({ fim: "10:00", km: 10.5, obs: "", x: undefined, l: [{ b: 1, a: 2 }], updated_at: "1" }, { fim: "10:00:00", km: "10.50", obs: null, l: [{ a: 2, b: 1 }], updated_at: "2" })).toBe(true);

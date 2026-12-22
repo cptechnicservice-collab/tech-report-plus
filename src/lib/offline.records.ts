@@ -13,7 +13,7 @@ import { CACHE_CLIENTES, CACHE_APONTAMENTOS, CACHE_APONTAMENTO_PECAS, CACHE_VALO
 import { readCached, writeCached } from "./offline.cache";
 import { enqueue, requireUserId } from "./offline.queue";
 import { comFila } from "./offline.escrita";
-import { isOffline, isNetworkError, timeoutSignal } from "./offline.utils";
+import { esperarNaFila, isOffline, timeoutSignal } from "./offline.utils";
 type ClienteWrite = Omit<Cliente, "created_at" | "updated_at" | "user_id"> &
   Partial<Pick<Cliente, "created_at" | "updated_at" | "user_id">>;
 
@@ -30,7 +30,7 @@ async function saveClienteDireto(payload: ClienteWrite) {
         .upsert(payload, { onConflict: "id" })
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(CACHE_CLIENTES, [
           ...cached.filter((item) => item.id !== cliente.id),
@@ -39,7 +39,7 @@ async function saveClienteDireto(payload: ClienteWrite) {
         return { cliente, queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({ entity: "clientes", action: "upsert", recordId: cliente.id, payload, userId });
@@ -83,13 +83,13 @@ async function saveApontamentoDireto(payload: ApontamentoWrite) {
         .upsert(dbPayload, { onConflict: "id" })
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(CACHE_APONTAMENTOS, nextCache);
         return { record, queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({
@@ -149,7 +149,7 @@ async function saveApontamentoPecasDireto(
       await writeCached(CACHE_APONTAMENTO_PECAS, nextCache);
       return { records, queued: false };
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
 
@@ -184,13 +184,13 @@ async function saveValorDireto(payload: ValorWrite) {
         .upsert(dbPayload, { onConflict: "id" })
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(CACHE_VALORES, nextCache);
         return { record, queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
 
@@ -235,13 +235,13 @@ async function saveAgendamentoDireto(payload: AgendamentoWrite) {
         .upsert(dbPayload, { onConflict: "id" })
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(CACHE_AGENDAMENTOS, nextCache);
         return { record, queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
 
@@ -267,7 +267,7 @@ async function deleteAgendamentoDireto(id: string) {
         .eq("id", id)
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(
           CACHE_AGENDAMENTOS,
@@ -276,7 +276,7 @@ async function deleteAgendamentoDireto(id: string) {
         return { queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
 
@@ -308,13 +308,13 @@ async function savePecaDireto(payload: PecaWrite) {
         .upsert(dbPayload, { onConflict: "id" })
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(CACHE_PECAS, nextCache);
         return { record, queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
 
@@ -340,7 +340,7 @@ async function deletePecaDireto(id: string) {
         .eq("id", id)
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(
           CACHE_PECAS,
@@ -349,7 +349,7 @@ async function deletePecaDireto(id: string) {
         return { queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({ entity: "pecas", action: "delete", recordId: id, userId });
@@ -380,13 +380,13 @@ async function saveEmpresaDireto(payload: EmpresaWrite) {
         .upsert(dbPayload, { onConflict: "user_id" })
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(CACHE_EMPRESA, record);
         return { record, queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({
@@ -476,7 +476,7 @@ async function saveOrcamentoDireto(payload: OrcamentoWrite) {
       await writeCached(CACHE_ORCAMENTOS, nextCache);
       return { record, queued: false };
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   const previous = cached.find((item) => item.id === record.id);
@@ -501,7 +501,7 @@ async function deleteOrcamentoDireto(id: string) {
         .eq("id", id)
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(
           CACHE_ORCAMENTOS,
@@ -510,7 +510,7 @@ async function deleteOrcamentoDireto(id: string) {
         return { queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({ entity: "orcamentos", action: "delete", recordId: id, userId });
@@ -635,13 +635,13 @@ async function saveRelatorioDireto(payload: RelatorioWrite) {
         .upsert(dbPayload, { onConflict: "id" })
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(CACHE_RELATORIOS, nextCache);
         return { record, queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({
@@ -666,7 +666,7 @@ async function deleteRelatorioDireto(id: string) {
         .eq("id", id)
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(
           CACHE_RELATORIOS,
@@ -675,7 +675,7 @@ async function deleteRelatorioDireto(id: string) {
         return { queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({ entity: "relatorios_salvos", action: "delete", recordId: id, userId });
@@ -698,7 +698,7 @@ async function deleteApontamentoDireto(id: string) {
         .eq("id", id)
         .abortSignal(timeoutSignal());
       if (error) {
-        if (!isNetworkError(error)) throw error;
+        if (!esperarNaFila(error)) throw error;
       } else {
         await writeCached(
           CACHE_APONTAMENTOS,
@@ -711,7 +711,7 @@ async function deleteApontamentoDireto(id: string) {
         return { queued: false };
       }
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!esperarNaFila(error)) throw error;
     }
   }
   await enqueue({ entity: "apontamentos", action: "delete", recordId: id, userId },
