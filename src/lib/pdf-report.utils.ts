@@ -22,7 +22,7 @@ export async function shareOrDownloadPdf(doc: { output: (type: "blob") => Blob; 
 }
 
 export async function shareOrDownloadBlob(blob: Blob, filename: string, title: string) {
-  const file = new File([blob], filename, { type: "application/pdf" });
+  const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
   if (navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title });
@@ -36,7 +36,7 @@ export async function shareOrDownloadBlob(blob: Blob, filename: string, title: s
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 export function dataUrlBytes(dataUrl: string) {

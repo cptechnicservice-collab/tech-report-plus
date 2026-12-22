@@ -697,7 +697,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
               <AlertDialogContent className="mx-4 w-[calc(100%-2rem)] max-w-sm rounded-2xl">
                 <AlertDialogHeader>
                   <AlertDialogTitle>Excluir este apontamento?</AlertDialogTitle>
-                  <AlertDialogDescription>Essa ação não pode ser desfeita.</AlertDialogDescription>
+                  <AlertDialogDescription>Você pode recuperar em Mais → Lixeira.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancelar</AlertDialogCancel>

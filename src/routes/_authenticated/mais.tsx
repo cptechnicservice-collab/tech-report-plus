@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Building2, CalendarDays, CalendarPlus, ChartPie, ChevronRight, CircleDollarSign, ClipboardList, FileArchive, Database, LogOut, Package, Users } from "lucide-react";
+import { Building2, CalendarDays, CalendarPlus, ChartPie, ChevronRight, CircleDollarSign, ClipboardList, FileArchive, Database, DatabaseBackup, LogOut, Package, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSignOut } from "@/hooks/use-sign-out";
 
@@ -18,6 +18,8 @@ export const Route = createFileRoute("/_authenticated/mais")({
 });
 
 const options = [
+  { to: "/lixeira", label: "Lixeira", detail: "Recuperar registros excluídos", icon: Trash2 },
+  { to: "/backup", label: "Backup dos dados", detail: "Exportar tudo e restaurar ausentes", icon: DatabaseBackup },
   { to: "/otimizar-arquivos", label: "Otimizar fotos e comprovantes", detail: "Arquivos antigos com cópia de segurança", icon: Database },
   { to: "/agenda", label: "Agenda", detail: "Atendimentos marcados", icon: CalendarDays },
   { to: "/dados-empresa", label: "Dados da empresa", detail: "Identificação e logo dos documentos", icon: Building2 },

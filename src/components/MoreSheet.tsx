@@ -11,7 +11,9 @@ import {
   CircleDollarSign,
   ClipboardList,
   Database,
+  DatabaseBackup,
   Package,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -31,6 +33,8 @@ import { openSyncPanel } from "@/lib/offline-events";
 import { useSignOut } from "@/hooks/use-sign-out";
 
 const options = [
+  { to: "/lixeira", label: "Lixeira", icon: Trash2 },
+  { to: "/backup", label: "Backup dos dados", icon: DatabaseBackup },
   { to: "/otimizar-arquivos", label: "Otimizar fotos e comprovantes", icon: Database },
   { to: "/agenda", label: "Agenda", icon: CalendarDays },
   { to: "/clientes", label: "Clientes", icon: Users },

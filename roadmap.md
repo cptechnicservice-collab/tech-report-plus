@@ -292,9 +292,8 @@
 - [x] Início: fim de semana apagado no gráfico, selo com viagem/km quando não há hora, nome da empresa em uma linha, número grande que se ajusta e folga no fim da página.
 
 ## Etapa 2 — proteção dos dados
-- [x] Migração única aditiva aplicada: registros_versoes, acesso exclusivo do dono aprovado, versões automáticas em alterações relevantes e exclusões, filhos preservados no snapshot de exclusão.
-- [ ] Conferir migração com PostgreSQL isolado e verificar o esquema aplicado; interrompido por falta de créditos.
-- [ ] Implementar versoes.ts, restauração online e invalidação das consultas.
-- [ ] Adicionar Lixeira e Versões dos relatórios, PDF anterior e confirmações.
-- [ ] Adicionar Backup JSON, comparação e restauração somente dos registros ausentes.
-- [ ] Testes, verificação de tipos e build; suíte não executada, telas não alteradas, sem publicação.
+- [x] Migração única aditiva: versões automáticas privadas em alterações relevantes e exclusões, com peças/itens preservados e sem bloquear exclusões.
+- [x] Lixeira e restauração online com os mesmos IDs, filhos e referências ausentes anuladas; consultas invalidadas.
+- [x] Versões dos relatórios com PDF identificado, confirmação de totais e aviso para concluído ou com pagamento.
+- [x] Backup JSON completo com arquivos opcionais, análise por tabela, formato antigo e restauração somente de registros ausentes.
+- [x] Testes PostgreSQL isolados e unitários criados antes das funções; 341 testes aprovados e compilação automática verificada. Sem navegador, dados reais alterados ou publicação.

@@ -33,6 +33,7 @@ export async function generateClientReport(
   numeroRelatorio?: string,
   desconto = 0,
   conversaoDolar: { cotacaoUsd: number | null; cotacaoData: string | null } = { cotacaoUsd: null, cotacaoData: null },
+  avisoCabecalho = "",
 ) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
@@ -101,7 +102,7 @@ export async function generateClientReport(
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.text("Relatório de atendimento", marginX, 43.5);
+  doc.text(avisoCabecalho ? `${avisoCabecalho} · Relatório de atendimento` : "Relatório de atendimento", marginX, 43.5);
   doc.setTextColor(175, 203, 216);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
