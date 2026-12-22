@@ -55,7 +55,7 @@ type ApontamentoWrite = Omit<
 export async function saveApontamentoOffline(payload: ApontamentoWrite) {
   assertApontamentoValid(payload);
   const userId = await requireUserId();
-  payload = { ...payload, user_id: userId };
+  payload = { ...payload, alertas_confirmados: payload.alertas_confirmados ?? [], user_id: userId };
   const now = new Date().toISOString();
   const clientes = (await readCached<Cliente[]>(CACHE_CLIENTES)) ?? [];
   const record: ApontamentoComCliente = {
@@ -594,6 +594,7 @@ function relatorioPayload(
   return {
     id: payload.id,
     numero_relatorio: payload.numero_relatorio,
+    alertas_confirmados: payload.alertas_confirmados ?? [],
     user_id: userId,
     cliente_id: payload.cliente_id,
     cliente_nome: payload.cliente_nome,
@@ -630,6 +631,7 @@ export async function saveRelatorioOffline(payload: RelatorioWrite) {
   const now = new Date().toISOString();
   const record: RelatorioSalvo = {
     ...payload,
+    alertas_confirmados: payload.alertas_confirmados ?? [],
     status_relatorio: payload.status_relatorio ?? "pendente",
     pagamento_status: payload.pagamento_status ?? "pendente",
     valor_recebido: payload.valor_recebido ?? 0,

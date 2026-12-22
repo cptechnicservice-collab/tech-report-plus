@@ -166,9 +166,9 @@ describe("Diárias em dólar", () => {
     expect(total.horasTrabalhadas).toBe(120);
     expect(total.valorTrabalho).toBe(200);
     expect(total.valorDiariasInteiras).toBe(100);
-    expect(total.valorMeiasDiarias).toBeCloseTo(244.4445);
-    expect(total.totalGeral).toBeCloseTo(544.4445);
-    expect(total.diariasUsd).toEqual([{ data: "2026-02-02", tipo: "meia", valor_usd: 45, cotacao_usd: 5.4321, valor_brl: 244.4445 }]);
+    expect(total.valorMeiasDiarias).toBe(244.44);
+    expect(total.totalGeral).toBe(544.44);
+    expect(total.diariasUsd).toEqual([{ data: "2026-02-02", tipo: "meia", valor_usd: 45, cotacao_usd: 5.4321, valor_brl: 244.44 }]);
     expect(formatUsd(45).replace(/\s/g, " ")).toBe("US$ 45,00");
     expect(formatCotacaoUsd(5.4321)).toBe("5,4321");
   });

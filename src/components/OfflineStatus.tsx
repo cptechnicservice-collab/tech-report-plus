@@ -130,6 +130,7 @@ export function OfflineStatus() {
         const recovery = await renewAppSession();
         if (!recovery.identity || recovery.status === "transient") return;
         const changedKeys = await syncOfflineQueue({ force });
+        if (changedKeys.some(key => key === "relatorios-salvos" || key === "apontamentos")) changedKeys.push("relatorios-apontamentos");
         await Promise.all(
           changedKeys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
         );

@@ -1,13 +1,14 @@
+export { alertaApontamentosRelatorio } from "./relatorio-alertas";
 import { supabase } from "@/integrations/supabase/client";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency, temValorUsd, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { arredondarCentavos, centavos, calcularValoresPeriodo, formatCurrency, temValorUsd, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { localTodayISO, recebimentosDoRelatorio, type Parcela } from "@/lib/parcelas";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
 import { cacheCompleteRecord, measureList, mergeListCache } from "@/lib/list-cache";
-import { isRecordPending } from "@/lib/offline.queue";
+import { getQueueItems, isRecordPending } from "@/lib/offline.queue";
 
 export type AnexoDespesa = string | {
   tipo: "imagem" | "pdf";
@@ -26,6 +27,7 @@ export type DespesaRelatorio = {
 
 export type RelatorioSalvo = {
   id: string;
+  alertas_confirmados?: string[];
   numero_relatorio: string;
   user_id: string;
   cliente_id: string | null;
@@ -88,8 +90,8 @@ export const formasPagamento: Array<{ value: FormaPagamento; label: string }> = 
 ];
 
 export function statusPagamento(total: number, recebido: number): PagamentoStatus {
-  if (recebido <= 0) return "pendente";
-  return recebido >= total ? "pago" : "parcial";
+  if (centavos(recebido) <= 0) return "pendente";
+  return centavos(recebido) >= centavos(total) ? "pago" : "parcial";
 }
 
 /** Fill missing fiscal/contact data without changing the saved customer's identity. */
@@ -119,6 +121,7 @@ export function reconstruirRelatorio(
   apontamentos: ApontamentoComCliente[],
   valores: ValorVigencia[],
   opcoes: {
+    somenteSelecionados?: boolean;
     inicio?: string;
     fim?: string;
     usarValoresAtuais?: boolean;
@@ -133,7 +136,8 @@ export function reconstruirRelatorio(
   const inicio = opcoes.inicio ?? relatorio.inicio;
   const fim = opcoes.fim ?? relatorio.fim;
   const clienteId = relatorio.cliente_id ?? relatorio.cliente_snapshot.id;
-  const itens = apontamentos.filter((item) => item.cliente_id === clienteId && item.data >= inicio && item.data <= fim);
+  const idsSalvos = new Set(relatorio.apontamentos_snapshot.map(a => a.id));
+  const itens = apontamentos.filter((item) => item.cliente_id === clienteId && (opcoes.somenteSelecionados ? idsSalvos.has(item.id) : item.data >= inicio && item.data <= fim));
   const tabela = opcoes.usarValoresAtuais
     ? opcoes.tabela ?? "auto"
     : relatorio.valores_snapshot.find((valor) => valor.tabela_usada)?.tabela_usada ?? "auto";
@@ -159,22 +163,22 @@ export function reconstruirRelatorio(
       presentes.add(peca.id);
     }
   }
-  const totalPecas = pecas.reduce((sum, item) => sum + item.preco * item.quantidade, 0);
-  const total = Math.max(0, financeiro.totalGeral + totalPecas + relatorio.total_despesas - relatorio.desconto);
+  const totalPecas = arredondarCentavos(pecas.reduce((sum, item) => sum + item.preco * item.quantidade, 0));
+  const total = arredondarCentavos(Math.max(0, financeiro.totalGeral + totalPecas + arredondarCentavos(relatorio.total_despesas) - relatorio.desconto));
   return structuredClone({ ...relatorio, inicio, fim, apontamentos_snapshot: itens,
     financeiro_snapshot: financeiro, valores_snapshot: tarifas, pecas_snapshot: pecas,
     cotacao_usd: cotacaoUsd, cotacao_data: cotacaoData,
-    total_servicos: financeiro.totalGeral, total_pecas: totalPecas, total_geral: total,
+    total_servicos: financeiro.totalGeral, total_pecas: totalPecas, total_despesas: arredondarCentavos(relatorio.total_despesas), total_geral: total,
     pagamento_status: statusPagamento(total, relatorio.valor_recebido) });
 }
 
 export function saldoRelatorio(relatorio: Pick<RelatorioSalvo, "total_geral" | "valor_recebido">) {
-  return Math.max(0, relatorio.total_geral - (relatorio.valor_recebido ?? 0));
+  return Math.max(0, centavos(relatorio.total_geral) - centavos(relatorio.valor_recebido ?? 0)) / 100;
 }
 
 export type RelatorioComApontamentos = Pick<RelatorioSalvo, "id" | "numero_relatorio" | "status_relatorio"> & {
-  apontamentos_snapshot: Array<Pick<ApontamentoComCliente, "id">>;
-};
+  apontamentos_snapshot: Array<ApontamentoComCliente | Pick<ApontamentoComCliente, "id">>;
+} & Partial<Pick<RelatorioSalvo, "valores_snapshot" | "total_servicos" | "cotacao_usd" | "cotacao_data" | "alertas_confirmados">>;
 
 /** Confirmed reports own the displayed link; unconfirmed quotes never block a new report. */
 export function apontamentosEmRelatorios(relatorios: RelatorioComApontamentos[]) {
@@ -210,11 +214,15 @@ export function apontamentosSelecionados<T extends Pick<ApontamentoComCliente, "
 /** Loads only report identity and appointment snapshots, with the complete offline cache as fallback. */
 export async function fetchRelatoriosComApontamentos(): Promise<RelatorioComApontamentos[]> {
   try {
-    return await fetchAllPages(() => supabase
+    const rows = await fetchAllPages(() => supabase
       .from("relatorios_salvos")
-      .select("id,numero_relatorio,status_relatorio,apontamentos_snapshot")
+      .select("id,numero_relatorio,status_relatorio,apontamentos_snapshot,valores_snapshot,total_servicos,cotacao_usd,cotacao_data,alertas_confirmados")
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })) as unknown as RelatorioComApontamentos[];
+    const cached = await readCached<RelatorioSalvo[]>(offlineCacheKeys.relatorios) ?? [];
+    const pendentes = (await getQueueItems()).filter(op => op.entity === "relatorios_salvos");
+    const ids = new Set(pendentes.map(op => op.recordId));
+    return [...rows.filter(row => !ids.has(row.id)), ...cached.filter(row => pendentes.some(op => op.recordId === row.id && op.action === "upsert") && Array.isArray(row.apontamentos_snapshot))];
   } catch (error) {
     const cached = await readCached<RelatorioSalvo[]>(offlineCacheKeys.relatorios);
     if (cached) return cached.filter((item) => Array.isArray(item.apontamentos_snapshot));
@@ -292,6 +300,7 @@ function normalizeRelatorio(item: RelatorioSalvo): RelatorioSalvo {
     : [];
   return {
     ...item,
+    alertas_confirmados: item.alertas_confirmados ?? [],
     numero_relatorio: item.numero_relatorio || numeroRelatorio(item.id, new Date(item.created_at)),
     pagamento_status: statusPagamento(item.total_geral, recebido),
     valor_recebido: recebido,
@@ -311,7 +320,7 @@ function normalizeRelatorio(item: RelatorioSalvo): RelatorioSalvo {
 }
 
 export type RelatorioResumo = Omit<RelatorioSalvo, "cliente_snapshot" | "apontamentos_snapshot" | "valores_snapshot" | "pecas_snapshot" | "financeiro_snapshot" | "despesas_snapshot">;
-export const RELATORIO_LIST_COLUMNS = "id,numero_relatorio,user_id,cliente_id,cliente_nome,inicio,fim,total_servicos,total_pecas,total_geral,total_despesas,desconto,cotacao_usd,cotacao_data,status_relatorio,pagamento_status,valor_recebido,data_recebimento,forma_pagamento,source_orcamento_id,parcelas,data_pagamento_prevista,created_at,updated_at,observacao_relatorio";
+export const RELATORIO_LIST_COLUMNS = "id,numero_relatorio,user_id,cliente_id,cliente_nome,inicio,fim,total_servicos,total_pecas,total_geral,total_despesas,desconto,cotacao_usd,cotacao_data,status_relatorio,pagamento_status,valor_recebido,data_recebimento,forma_pagamento,source_orcamento_id,parcelas,data_pagamento_prevista,created_at,updated_at,observacao_relatorio,alertas_confirmados";
 
 function resumo(item: RelatorioResumo): RelatorioResumo {
   return { ...item, numero_relatorio: item.numero_relatorio || numeroRelatorio(item.id, new Date(item.created_at)), valor_recebido: Number(item.valor_recebido ?? 0), pagamento_status: statusPagamento(item.total_geral, Number(item.valor_recebido ?? 0)), parcelas: item.parcelas ?? [], status_relatorio: item.status_relatorio ?? "pendente" };

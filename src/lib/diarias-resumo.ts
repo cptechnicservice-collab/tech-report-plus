@@ -1,3 +1,4 @@
+import { centavos } from "./financeiro";
 import type { DespesaUsdDetalhe, DiariaUsdDetalhe } from "./financeiro";
 
 function datasValidas(datas: string[]): string[] {
@@ -32,6 +33,9 @@ export function resumirDiariasUsd(linhas: DiariaUsdDetalhe[], despesas: DespesaU
   const datas = datasValidas(linhas.map((linha) => linha.data));
   const totalUsd = linhas.reduce((total, linha) => total + linha.valor_usd, 0);
   const despesasUsd = despesas.reduce((total, linha) => total + linha.valor_usd, 0);
+  const brl = [...linhas, ...despesas].map(l => l.valor_brl);
+  const totalBrl = brl.every(v => Math.abs(v * 100 - Math.round(v * 100)) < 1e-7)
+    ? brl.reduce((v, l) => v + centavos(l), 0) / 100 : brl.reduce((v, l) => v + l, 0);
   return {
     dias: formatarIntervalosDatas(datas),
     quantidadeDias: datas.length,
@@ -41,7 +45,6 @@ export function resumirDiariasUsd(linhas: DiariaUsdDetalhe[], despesas: DespesaU
     despesasUsd,
     descricaoDespesas: [...new Set(despesas.map((linha) => linha.descricao.trim()).filter(Boolean))].join(", "),
     subtotalUsd: totalUsd + despesasUsd,
-    totalBrl: linhas.reduce((total, linha) => total + linha.valor_brl, 0)
-      + despesas.reduce((total, linha) => total + linha.valor_brl, 0),
+    totalBrl,
   };
 }

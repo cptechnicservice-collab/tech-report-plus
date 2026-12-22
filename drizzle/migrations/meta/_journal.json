@@ -281,6 +281,13 @@
       "when": 1797632951961,
       "tag": "0039_add_despesas_moeda",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797965214012,
+      "tag": "0040_add_alertas_confirmados",
+      "breakpoints": true
     }
   ]
 }

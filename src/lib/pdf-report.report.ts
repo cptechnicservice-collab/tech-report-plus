@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { obterArquivoDataUrl } from "./arquivos";
 import {
   calcularTotais,
@@ -8,14 +9,14 @@ import {
   type ApontamentoComCliente,
   type Cliente,
 } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCotacaoUsd, formatCurrency, formatUsd, linhasRefeicoes, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { arredondarCentavos, calcularValoresPeriodo, formatCotacaoUsd, formatCurrency, formatUsd, linhasRefeicoes, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import { resumirDiariasUsd } from "@/lib/diarias-resumo";
 import { ensureEmpresa, type DadosEmpresa } from "@/lib/empresa";
 import type { Orcamento } from "@/lib/orcamentos";
 import type { DespesaRelatorio } from "@/lib/relatorios";
 import reportLogoAsset from "@/assets/cp-technic-homag-logo.png.asset.json";
 import type { ReportPartItem } from "./pdf-report.types";
-import { range, filePart, fileDate, shareOrDownloadPdf, shareOrDownloadBlob, dataUrlBytes, valorPorExtenso, imageUrlToDataUrl } from "./pdf-report.utils";
+import { range, filePart, fileDate, shareOrDownloadPdf, shareOrDownloadBlob, dataUrlBytes, valorPorExtenso, imageUrlToDataUrl, fallbackLogo } from "./pdf-report.utils";
 import { drawDocumentHeader, drawDocumentFooter } from "./pdf-report.header";
 import { reportColors, drawReportSignatures } from "./pdf-report.layout";
 import { drawEntriesTable } from "./pdf-report.tables";
@@ -40,7 +41,8 @@ export async function generateClientReport(
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const empresa = await ensureEmpresa();
   pecas = await Promise.all(pecas.map(async (peca) => ({ ...peca, foto_data_url: await obterArquivoDataUrl(peca.foto_data_url) })));
-  despesasRelatorio = await Promise.all(despesasRelatorio.map(async (despesa) => ({ ...despesa, anexos: await Promise.all((despesa.anexos ?? []).map(async (anexo) => typeof anexo === "string" ? await obterArquivoDataUrl(anexo) ?? "" : { ...anexo, conteudo: await obterArquivoDataUrl(anexo.conteudo) ?? "" })) })));
+  const carregarAnexo = async (ref: string) => { try { return await obterArquivoDataUrl(ref) ?? ""; } catch { return ""; } };
+  despesasRelatorio = await Promise.all(despesasRelatorio.map(async (despesa) => ({ ...despesa, anexos: await Promise.all((despesa.anexos ?? []).map(async (anexo) => typeof anexo === "string" ? await carregarAnexo(anexo) : { ...anexo, conteudo: await carregarAnexo(anexo.conteudo) })) })));
   const colors = reportColors;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -48,7 +50,10 @@ export async function generateClientReport(
   const contentWidth = 186;
   const emittedAt = new Date().toLocaleDateString("pt-BR");
   const currencyNumber = (value: number) => formatCurrency(value).replace(/^R\$\s?/, "");
-  const logo = await imageUrlToDataUrl(reportLogoAsset.url);
+  let logo = "";
+  try { logo = await imageUrlToDataUrl(reportLogoAsset.url); } catch { /* Try cached app logo below. */ }
+  if (!logo) { try { logo = await fallbackLogo(); } catch { /* Generate without a logo. */ } }
+  const comprovantesAusentes: string[] = [];
 
   doc.setFont("helvetica", "normal");
   doc.setFillColor(255, 255, 255);
@@ -149,11 +154,12 @@ export async function generateClientReport(
 
   const totals = somarTotais(apontamentos);
   const financial = financeiroSalvo ?? calcularValoresPeriodo(apontamentos, valores, conversaoDolar);
-  const totalPecas = pecas.reduce((total, peca) => total + peca.preco * peca.quantidade, 0);
-  const totalDespesas = despesasRelatorio.reduce((total, despesa) => total + despesa.valor, 0);
-  const subtotalComPecas = financial.totalGeral + totalPecas + totalDespesas;
+  const arredondar = financial.valoresEmCentavos ? arredondarCentavos : (v: number) => v;
+  const totalPecas = arredondar(pecas.reduce((total, peca) => total + peca.preco * peca.quantidade, 0));
+  const totalDespesas = arredondar(despesasRelatorio.reduce((total, despesa) => total + despesa.valor, 0));
+  const subtotalComPecas = arredondar(financial.totalGeral + totalPecas + totalDespesas);
   const descontoAplicado = Math.min(Math.max(0, desconto), subtotalComPecas);
-  const totalComPecas = subtotalComPecas - descontoAplicado;
+  const totalComPecas = arredondar(subtotalComPecas - descontoAplicado);
   const sortedEntries = [...apontamentos].sort((a, b) => a.data.localeCompare(b.data));
   drawEntriesTable(doc, autoTable, sortedEntries, totals, marginX, clienteFinalComum ? 76 : 70);
 
@@ -189,15 +195,14 @@ export async function generateClientReport(
   }
   const note = observacaoRelatorio.trim();
   if (note) {
-    const noteStart = (reportTable.lastAutoTable?.finalY ?? 30) + 4;
-    const noteLines = doc.splitTextToSize(note, 178) as string[];
-    const noteHeight = 10 + noteLines.length * 3.5;
-    if (noteStart + noteHeight > pageHeight - 24) doc.addPage();
-    const y = noteStart + noteHeight > pageHeight - 24 ? 12 : noteStart;
-    doc.setFillColor(...colors.light); doc.roundedRect(marginX, y, contentWidth, noteHeight, 1.5, 1.5, "F");
-    doc.setTextColor(...colors.petroleum); doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.text("OBSERVAÇÃO", marginX + 4, y + 5);
-    doc.setTextColor(...colors.text2); doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.text(noteLines, marginX + 4, y + 10);
-    reportTable.lastAutoTable = { finalY: y + noteHeight };
+    autoTable(doc, {
+      startY: (reportTable.lastAutoTable?.finalY ?? 30) + 4,
+      margin: { left: marginX, right: marginX, top: 12, bottom: 24 },
+      theme: "plain", head: [["OBSERVAÇÃO"]], body: [[note]],
+      rowPageBreak: "auto",
+      styles: { font: "helvetica", fontSize: 7, cellPadding: 4, fillColor: colors.light, textColor: colors.text2 },
+      headStyles: { fontStyle: "bold", textColor: colors.petroleum },
+    });
   }
   if (pecas.length > 0) {
     autoTable(doc, {
@@ -456,12 +461,14 @@ export async function generateClientReport(
           "FAST",
         );
       } catch {
+        const nome = typeof anexo === "string" ? `${despesa.descricao} — Anexo ${index + 1}` : anexo.nome;
+        comprovantesAusentes.push(nome);
         doc.setFillColor(...colors.light);
         doc.rect(imageX, imageY, imageAreaWidth, imageAreaHeight, "F");
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7);
         doc.setTextColor(...colors.gray);
-        doc.text("Imagem indisponível", x + cardWidth / 2, imageY + imageAreaHeight / 2, { align: "center" });
+        doc.text(doc.splitTextToSize(`Comprovante não incluído: ${comprovantesAusentes.at(-1)}`, imageAreaWidth - 4), x + 4, imageY + imageAreaHeight / 2);
       }
       const labelY = y + 84;
       doc.setFont("helvetica", "bold");
@@ -476,11 +483,22 @@ export async function generateClientReport(
     });
   }
 
-  const preparedPdfs = await Promise.all(pdfAttachments.map(async ({ anexo }) => {
+  const preparedPdfs = await Promise.all(pdfAttachments.map(async ({ anexo, despesa, index }) => {
     if (typeof anexo === "string") return null;
     const { PDFDocument } = await import("pdf-lib");
-    try { return anexo.conteudo ? await PDFDocument.load(dataUrlBytes(anexo.conteudo)) : null; } catch { return null; }
+    try {
+      if (!anexo.conteudo) throw new Error("Comprovante indisponível");
+      return await PDFDocument.load(dataUrlBytes(anexo.conteudo));
+    } catch {
+      const nome = anexo.nome || `${despesa.descricao} — Anexo ${index + 1}`;
+      comprovantesAusentes.push(nome);
+      doc.addPage(); drawAttachmentHeader();
+      doc.setFontSize(10); doc.setTextColor(...colors.text);
+      doc.text(doc.splitTextToSize(`Comprovante não incluído: ${nome}`, contentWidth), marginX, 60);
+      return null;
+    }
   }));
+  if (comprovantesAusentes.length > 0) toast.warning(`${comprovantesAusentes.length} comprovante(s) não puderam ser incluídos`);
   const generatedPages = doc.getNumberOfPages();
   const totalPages = generatedPages + preparedPdfs.reduce((total, pdf) => total + (pdf?.getPageCount() ?? 0), 0);
   for (let page = 1; page <= generatedPages; page += 1) {

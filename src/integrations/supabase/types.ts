@@ -128,6 +128,7 @@ export type Database = {
       }
       apontamentos: {
         Row: {
+          alertas_confirmados: NonNullable<Json>
           cliente_final: string | null
           cliente_id: string
           created_at: string
@@ -164,6 +165,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          alertas_confirmados?: NonNullable<Json>
           cliente_final?: string | null
           cliente_id: string
           created_at?: string
@@ -199,6 +201,7 @@ export type Database = {
           viagem_volta_saida?: string | null
         }
         Update: {
+          alertas_confirmados?: NonNullable<Json>
           cliente_final?: string | null
           cliente_id?: string
           created_at?: string
@@ -728,6 +731,7 @@ export type Database = {
       }
       relatorios_salvos: {
         Row: {
+          alertas_confirmados: NonNullable<Json>
           apontamentos_snapshot: NonNullable<Json>
           cliente_id: string | null
           cliente_nome: string
@@ -762,6 +766,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          alertas_confirmados?: NonNullable<Json>
           apontamentos_snapshot?: NonNullable<Json>
           cliente_id?: string | null
           cliente_nome: string
@@ -795,6 +800,7 @@ export type Database = {
           valores_snapshot?: NonNullable<Json>
         }
         Update: {
+          alertas_confirmados?: NonNullable<Json>
           apontamentos_snapshot?: NonNullable<Json>
           cliente_id?: string | null
           cliente_nome?: string

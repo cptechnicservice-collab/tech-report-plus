@@ -4,6 +4,7 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/, "Horári
 const km = z.number().finite("Quilometragem inválida").nonnegative("Quilometragem não pode ser negativa").nullable().optional();
 
 export const apontamentoValidationSchema = z.object({
+  alertas_confirmados: z.array(z.string()).optional(),
   trabalho_inicio: time,
   trabalho_fim: time,
   intervalo_inicio: time,

@@ -50,7 +50,11 @@ import { apontamentoValidationSchema, assertApontamentoValid } from "@/lib/apont
 import { isDecimalBRInput, parseDecimalBR } from "@/lib/decimal-br";
 import { selecionarDiaria, selecionarRefeicao, type DiariaTipo } from "@/lib/refeicoes";
 
+import { detectarSobreposicoes, conflitosNaoConfirmados } from "@/lib/sobreposicao";
+import { confirmarAlerta } from "@/lib/alertas";
+
 type FormState = {
+  alertas_confirmados: string[];
   data: string;
   cliente_id: string | null;
   cliente_final: string;
@@ -87,6 +91,7 @@ type ApontamentoDraft = {
 
 function initialState(a?: Apontamento, draft?: ApontamentoDraft): FormState {
   return {
+    alertas_confirmados: a?.alertas_confirmados ?? [],
     data: a?.data ?? draft?.data ?? todayISO(),
     cliente_id: a?.cliente_id ?? draft?.clienteId ?? null,
     cliente_final: a?.cliente_final ?? "",
@@ -139,10 +144,7 @@ function FilledBadge() {
   return <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-medium text-primary"><Check className="h-3 w-3" /> Preenchido</span>;
 }
 
-/** Compare editable data, not synchronization metadata or customer joins. */
-export function apontamentoAlterado(snapshot: Apontamento, atual: Apontamento): boolean {
-  return JSON.stringify(initialState(snapshot)) !== JSON.stringify(initialState(atual));
-}
+export { apontamentoAlterado } from "@/lib/apontamento-alterado";
 
 export function destinoAposSalvarApontamento(retorno?: string) {
   return retorno
@@ -388,6 +390,14 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     };
   }, [form, apontamento?.km_inicial, apontamento?.km_final]);
 
+  const conflitos = useMemo(() => {
+    const id = apontamento?.id ?? "novo";
+    const cliente = clientes.find(c => c.id === form.cliente_id) ?? null;
+    return conflitosNaoConfirmados(detectarSobreposicoes([
+      ...apontamentos.filter(a => a.id !== id),
+      { ...payload, id, clientes: cliente, alertas_confirmados: form.alertas_confirmados },
+    ]), id, form.alertas_confirmados);
+  }, [payload, apontamento?.id, apontamentos, clientes, form.cliente_id, form.alertas_confirmados]);
   const totais = useMemo(() => calcularTotais(payload), [payload]);
   const validacoes = useMemo(() => validarApontamento(payload), [payload]);
   const validation = useMemo(() => apontamentoValidationSchema.safeParse(payload), [payload]);
@@ -404,6 +414,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
       const id = apontamento?.id ?? crypto.randomUUID();
       const saved = await saveApontamentoOffline({
         ...payload,
+        alertas_confirmados: form.alertas_confirmados,
         id,
         sync_status: "pending",
         synced_at: null,
@@ -493,6 +504,13 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     <div className="space-y-5">
       <div className="space-y-2"><p className="text-xs font-medium text-muted-foreground">Etapa {step} de 2 · {step === 1 ? "Atendimento" : "Complementos"}</p><div className="grid grid-cols-2 gap-2"><Progress value={100} className="h-1.5 rounded-full bg-border" /><Progress value={step === 2 ? 100 : 0} className="h-1.5 rounded-full bg-border" /></div></div>
 
+      {conflitos.length > 0 ? <div role="status" className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+        <p className="font-medium">Horário sobreposto — confira, mas você pode salvar.</p>
+        {conflitos.map(c => { const outro = c.a.apontamentoId === (apontamento?.id ?? "novo") ? c.b : c.a; return <div key={c.assinatura} className="mt-2">
+          <p>{outro.cliente} · {outro.data.split("-").reverse().join("/")} · {outro.tipo} {outro.horario} · {c.minutos} minutos</p>
+          <Button type="button" variant="outline" size="sm" className="mt-1" onClick={() => setForm(f => ({ ...f, alertas_confirmados: confirmarAlerta(f.alertas_confirmados, c.assinatura) }))}>Está certo, manter</Button>
+        </div>; })}
+      </div> : null}
       {step === 1 ? (
         <>
           <section id="sec-cliente" className="space-y-3">

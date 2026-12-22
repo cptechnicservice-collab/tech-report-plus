@@ -1,3 +1,4 @@
+import { confirmarAlerta } from "@/lib/alertas";
 import { ArquivoImagem, ArquivoComprovante } from "@/components/ArquivoImagem";
 import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
 import { useEffect, useMemo, useState } from "react";
@@ -18,15 +19,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { formatDateBR, normalizeSearchText } from "@/lib/apontamentos";
-import { formatCurrency } from "@/lib/financeiro";
+import { fetchApontamentos, formatDateBR, normalizeSearchText } from "@/lib/apontamentos";
+import { arredondarCentavos, centavos, formatCurrency } from "@/lib/financeiro";
 import { isDecimalBRInput, parseDecimalBR } from "@/lib/decimal-br";
 import { salvarArquivo } from "@/lib/arquivos";
 import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/components/ParcelamentoEditor";
 import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
 import { generateClientReport, generatePaymentReceipt } from "@/lib/pdf-report";
-import { etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
+import { alertaApontamentosRelatorio, fetchRelatoriosComApontamentos, etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
 
 type DespesaEditavel = Omit<DespesaRelatorio, "valor"> & { valor: string; anexos: AnexoDespesa[] };
 
@@ -127,6 +128,20 @@ function RelatoriosSalvos() {
   const [etapaFiltro, setEtapaFiltro] = useState<EtapaContador | null>(null);
   const [expandidoId, setExpandidoId] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const apontamentosQuery = useQuery({ queryKey: ["apontamentos"], queryFn: fetchApontamentos, networkMode: "always" });
+  const vinculosQuery = useQuery({ queryKey: ["relatorios-apontamentos"], queryFn: fetchRelatoriosComApontamentos, networkMode: "always" });
+  const alertas = useMemo(() => {
+    if (!apontamentosQuery.isSuccess || !vinculosQuery.isSuccess) return new Map();
+    return new Map(vinculosQuery.data.map(r => [r.id, alertaApontamentosRelatorio({ ...r, apontamentos_snapshot: r.apontamentos_snapshot as RelatorioSalvo["apontamentos_snapshot"] }, apontamentosQuery.data)]));
+  }, [apontamentosQuery.data, apontamentosQuery.isSuccess, vinculosQuery.data, vinculosQuery.isSuccess]);
+  const manterRelatorio = useMutation({
+    mutationFn: async ({ id, assinatura }: { id: string; assinatura: string }) => {
+      const salvo = await fetchRelatorioSalvo(id);
+      return saveRelatorioOffline({ ...salvo, alertas_confirmados: confirmarAlerta(salvo.alertas_confirmados, assinatura) });
+    },
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] }); void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] }); },
+    onError: () => toast.error("Não foi possível guardar a confirmação"),
+  });
   const { data: relatorios = [], isLoading } = useQuery({ queryKey: ["relatorios-salvos"], queryFn: fetchRelatoriosSalvos });
 
   useEffect(() => {
@@ -241,6 +256,7 @@ function RelatoriosSalvos() {
     mutationFn: deleteRelatorioOffline,
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
+      void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] });
       toast.success(result.queued ? "Exclusão salva no aparelho" : "Relatório excluído");
     },
     onError: () => toast.error("Não foi possível excluir o relatório"),
@@ -299,6 +315,7 @@ function RelatoriosSalvos() {
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
+      void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] });
       setRecebimento(null);
       toast.success(result.queued ? "Recebimento salvo no aparelho" : "Recebimento registrado");
     },
@@ -319,6 +336,7 @@ function RelatoriosSalvos() {
     },
     onSuccess: (result, vars) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
+      void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] });
       toast.success(result.queued ? "Parcela salva no aparelho" : vars.pago ? "Parcela marcada como paga" : "Pagamento desfeito");
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Não foi possível salvar a parcela"),
@@ -329,6 +347,7 @@ function RelatoriosSalvos() {
       saveRelatorioOffline({ ...await fetchRelatorioSalvo(item.id), status_relatorio: value }),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
+      void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] });
       toast.success(result.queued ? "Status salvo no aparelho" : "Status atualizado");
     },
     onError: () => toast.error("Não foi possível atualizar o status"),
@@ -418,17 +437,17 @@ function RelatoriosSalvos() {
       if (despesasValidas.some((despesa) => !despesa.descricao || !Number.isFinite(despesa.valor) || despesa.valor <= 0)) {
         throw new Error("Preencha a descrição e um valor maior que zero em cada despesa.");
       }
-      const totalDespesas = despesasValidas.reduce((total, despesa) => total + despesa.valor, 0);
+      const totalDespesas = arredondarCentavos(despesasValidas.reduce((total, despesa) => total + despesa.valor, 0));
       const subtotal = relatorioObservacao.total_servicos + relatorioObservacao.total_pecas + totalDespesas;
       const descontoNumerico = parseDecimalBR(desconto) ?? 0;
       if (!Number.isFinite(descontoNumerico) || descontoNumerico < 0) throw new Error("Informe um desconto válido.");
       if (descontoNumerico > subtotal) throw new Error("O desconto não pode ser maior que o total do relatório.");
-      const totalGeral = subtotal - descontoNumerico;
+      const totalGeral = arredondarCentavos(subtotal - descontoNumerico);
       const parcelas = parcelamento.parcelar ? parcelasDoEstado(parcelamento) : [];
       if (parcelamento.parcelar) {
         if (parcelas.length < 2) throw new Error("Escolha a data do 1º vencimento para gerar as parcelas.");
         if (parcelas.some((p) => !p.vencimento || p.valor <= 0)) throw new Error("Cada parcela precisa de data e valor maior que zero.");
-        if (Math.abs(somaParcelas(parcelas) - totalGeral) > 0.004) throw new Error(`A soma das parcelas (${formatCurrency(somaParcelas(parcelas))}) não fecha com o total (${formatCurrency(totalGeral)}).`);
+        if (centavos(somaParcelas(parcelas)) !== centavos(totalGeral)) throw new Error(`A soma das parcelas (${formatCurrency(somaParcelas(parcelas))}) não fecha com o total (${formatCurrency(totalGeral)}).`);
       }
       const base = { ...relatorioObservacao, total_geral: totalGeral, data_pagamento_prevista: parcelamento.parcelar ? null : (parcelamento.dataPrevista || null) };
       if (parcelamento.parcelar || relatorioObservacao.parcelas.length > 0) Object.assign(base, relatorioComParcelas(base, parcelas));
@@ -444,6 +463,7 @@ function RelatoriosSalvos() {
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
+      void queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] });
       setRelatorioObservacao(null);
       toast.success(result.queued ? "Informações salvas no aparelho" : "Valores e informações salvos");
     },
@@ -613,6 +633,7 @@ function RelatoriosSalvos() {
               const aparencia = ETAPA_APARENCIA[etapa.etapa];
               const Icon = aparencia.Icon;
               const aberto = expandidoId === item.id;
+              const alerta = alertas.get(item.id);
               return <li key={item.id} className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-card">
                 <span className={`absolute inset-y-0 left-0 w-[5px] ${aparencia.faixa}`} aria-hidden="true" />
                 <button type="button" aria-expanded={aberto} aria-controls={`report-actions-${item.id}`} onClick={() => setExpandidoId(aberto ? null : item.id)} className="min-h-24 w-full py-4 pl-5 pr-3 text-left">
@@ -624,8 +645,13 @@ function RelatoriosSalvos() {
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{etapa.detalhe}</p>
                   {etapa.totalParcelas > 0 ? <div className="mt-3 flex gap-1" role="img" aria-label={`${etapa.pagas} de ${etapa.totalParcelas} parcelas pagas`}>{item.parcelas.map((parcela) => <span key={parcela.id} className={`h-1.5 min-w-1 flex-1 rounded-full ${parcela.pago_em ? "bg-success" : "bg-info/20"}`} />)}</div> : null}
                 </button>
+                {alerta && !alerta.confirmado && item.status_relatorio !== "concluido" ? <div role="status" className="border-t border-border px-4 py-3 pl-5 text-sm">
+                  <p>Apontamentos alterados após salvar: {alerta.alterados} alterado(s), {alerta.excluidos} excluído(s). Diferença: {alerta.diferenca > 0 ? "+" : ""}{formatCurrency(alerta.diferenca)}.</p>
+                  <div className="mt-2 flex flex-wrap gap-2"><Button asChild variant="outline" size="sm"><Link to="/relatorio" search={{ relatorio: item.id, atualizar: 1 }}>Revisar</Link></Button><Button variant="outline" size="sm" disabled={manterRelatorio.isPending} onClick={() => manterRelatorio.mutate({ id: item.id, assinatura: alerta.assinatura })}>Manter como está</Button></div>
+                </div> : null}
                 {aberto ? <div id={`report-actions-${item.id}`} className="border-t border-border px-4 py-4 pl-5">
                   <p className="text-xs text-muted-foreground">Serviços {formatCurrency(item.total_servicos)} · Peças {formatCurrency(item.total_pecas)}{item.total_despesas > 0 ? ` · Despesas ${formatCurrency(item.total_despesas)}` : ""}{item.desconto > 0 ? ` · Desconto ${formatCurrency(item.desconto)}` : ""}</p>
+                  {alerta && item.status_relatorio === "concluido" ? <p className="mt-2 text-xs text-muted-foreground">Há apontamentos alterados após salvar. Diferença informativa: {formatCurrency(alerta.diferenca)}. O relatório concluído mantém os valores salvos.</p> : null}
                   {item.observacao_relatorio ? <p className="mt-2 text-xs text-muted-foreground">Obs.: {item.observacao_relatorio}</p> : null}
                   {etapa.etapa === "enviar" ? <Button className="mt-4 h-11 w-full rounded-xl" disabled={saveStatusRelatorio.isPending} onClick={() => saveStatusRelatorio.mutate({ item, value: "aguardando_pagamento" })}><Send className="mr-2 h-4 w-4" />Marcar como enviado</Button> : null}
                   <div className="mt-4">

@@ -1,0 +1,2 @@
+ALTER TABLE public.apontamentos ADD COLUMN IF NOT EXISTS alertas_confirmados jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.relatorios_salvos ADD COLUMN IF NOT EXISTS alertas_confirmados jsonb NOT NULL DEFAULT '[]'::jsonb;

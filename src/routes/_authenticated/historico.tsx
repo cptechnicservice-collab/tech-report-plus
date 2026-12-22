@@ -1,3 +1,4 @@
+import { detectarSobreposicoes, conflitosNaoConfirmados } from "@/lib/sobreposicao";
 import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -78,6 +79,8 @@ function Historico() {
   const pecasQuery = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas, networkMode: "always" });
   const relatoriosApontamentosQuery = useQuery({ queryKey: ["relatorios-apontamentos"], queryFn: fetchRelatoriosComApontamentos, networkMode: "always" });
   const vinculosRelatorios = useMemo(() => apontamentosEmRelatorios(relatoriosApontamentosQuery.data ?? []), [relatoriosApontamentosQuery.data]);
+  const conflitos = useMemo(() => detectarSobreposicoes(apontamentos), [apontamentos]);
+  const concluidos = useMemo(() => new Set((relatoriosApontamentosQuery.data ?? []).filter(r => r.status_relatorio === "concluido").flatMap(r => r.apontamentos_snapshot.map(a => a.id))), [relatoriosApontamentosQuery.data]);
   const valoresDiarios = useMemo(() => new Map(apontamentos.map((apontamento) => [
     apontamento.id,
     calcularValorApontamento(apontamento, valoresQuery.data ?? [], pecasQuery.data ?? [], { tabela: "auto" }),
@@ -338,6 +341,7 @@ function Historico() {
                                 {pendente ? <FileText className="h-3 w-3" /> : <Check className="h-3 w-3" />}
                                 {pendente ? "Pendente de sincronização" : "Sincronizado"}
                               </span>
+                              {!concluidos.has(a.id) && conflitosNaoConfirmados(conflitos, a.id, a.alertas_confirmados).length > 0 ? <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[0.68rem] text-muted-foreground">Horário sobreposto</span> : null}
                               {!modoSelecao ? (vinculo ? (
                                 <Link to="/relatorio" search={{ relatorio: vinculo.relatorioId }} aria-label={`Abrir relatório ${vinculo.numero_relatorio}`} className="pointer-events-auto relative z-20 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
                                   <FileText className="h-3 w-3" /> {vinculo.numero_relatorio}

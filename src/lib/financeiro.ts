@@ -34,6 +34,7 @@ export type DespesaUsdDetalhe = {
 };
 
 export type TotaisFinanceiros = {
+  valoresEmCentavos?: boolean;
   horasTrabalhadas: number;
   horasViagem: number;
   km: number;
@@ -55,6 +56,15 @@ export type TotaisFinanceiros = {
   diariasUsd?: DiariaUsdDetalhe[];
   despesasUsd?: DespesaUsdDetalhe[];
 };
+
+/** Decimal shift plus scaled tolerance avoids binary ties such as 1.005. */
+export function arredondarCentavos(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  const magnitude = Math.abs(v) * 100;
+  return Math.sign(v) * Math.round(magnitude + Number.EPSILON * Math.max(1, magnitude) * 4) / 100;
+}
+
+export const centavos = (v: number) => Math.round(arredondarCentavos(v) * 100);
 
 export const formatCurrency = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
@@ -174,10 +184,35 @@ export type LinhaRefeicao = {
 
 // A diária inteira cobre almoço + janta; a meia diária cobre só o almoço.
 // As linhas derivam os valores unitários dos totais já calculados, preservando o total das diárias.
-export function linhasRefeicoes(
-  financeiro: Pick<TotaisFinanceiros, "diariasInteiras" | "meiasDiarias" | "valorDiariasInteiras" | "valorMeiasDiarias" | "jantasAvulsas" | "valorJantasAvulsas" | "diariasIndependentes" | "valorDiariasIndependentes">,
+function linhasRefeicoesBase(
+  financeiro: Pick<TotaisFinanceiros, "diariasInteiras" | "meiasDiarias" | "valorDiariasInteiras" | "valorMeiasDiarias" | "jantasAvulsas" | "valorJantasAvulsas" | "diariasIndependentes" | "valorDiariasIndependentes" | "diariasUsd" | "valoresEmCentavos">,
   tarifa?: Pick<ValorVigencia, "valor_diaria_inteira" | "valor_meia_diaria"> | null,
 ): LinhaRefeicao[] {
+  if (financeiro.diariasUsd?.length) {
+    const usd = financeiro.diariasUsd;
+    const arredondar = financeiro.valoresEmCentavos ? arredondarCentavos : (v: number) => v;
+    const porTipo = (tipo: string) => usd.filter(linha => linha.tipo === tipo);
+    const soma = (tipo: string) => arredondar(porTipo(tipo).reduce((v, linha) => v + linha.valor_brl, 0));
+    const brl = linhasRefeicoes({ ...financeiro, diariasUsd: [],
+      diariasInteiras: financeiro.diariasInteiras - porTipo("inteira").length,
+      meiasDiarias: financeiro.meiasDiarias - porTipo("meia").length,
+      jantasAvulsas: (financeiro.jantasAvulsas ?? 0) - porTipo("janta").length,
+      diariasIndependentes: (financeiro.diariasIndependentes ?? 0) - porTipo("diaria").length,
+      valorDiariasInteiras: arredondar(financeiro.valorDiariasInteiras - soma("inteira")),
+      valorMeiasDiarias: arredondar(financeiro.valorMeiasDiarias - soma("meia")),
+      valorJantasAvulsas: arredondar((financeiro.valorJantasAvulsas ?? 0) - soma("janta")),
+      valorDiariasIndependentes: arredondar((financeiro.valorDiariasIndependentes ?? 0) - soma("diaria")),
+    }, tarifa);
+    const grupos = new Map<string, LinhaRefeicao>();
+    for (const linha of usd) {
+      const key = `${linha.tipo}:${centavos(linha.valor_brl)}`;
+      const grupo = grupos.get(key) ?? { descricao: `${rotuloDiariaTipo(linha.tipo)} (US$)`, quantidade: 0, unitario: linha.valor_brl, total: 0 };
+      grupo.quantidade++;
+      grupo.total = arredondar(grupo.total + linha.valor_brl);
+      grupos.set(key, grupo);
+    }
+    return [...brl, ...grupos.values()];
+  }
   const inteiras = financeiro.diariasInteiras;
   const meias = financeiro.meiasDiarias;
   const jantasAvulsas = financeiro.jantasAvulsas ?? 0;
@@ -218,11 +253,23 @@ export function linhasRefeicoes(
   return linhas;
 }
 
+/** New calculations close line totals in cents; old snapshots keep their original lines. */
+export function linhasRefeicoes(financeiro: Parameters<typeof linhasRefeicoesBase>[0], tarifa?: Parameters<typeof linhasRefeicoesBase>[1]): LinhaRefeicao[] {
+  const linhas = linhasRefeicoesBase(financeiro, tarifa);
+  if (!financeiro.valoresEmCentavos || !linhas.length) return linhas;
+  const alvo = centavos(financeiro.valorDiariasInteiras + financeiro.valorMeiasDiarias + (financeiro.valorJantasAvulsas ?? 0) + (financeiro.valorDiariasIndependentes ?? 0));
+  for (const linha of linhas) { linha.total = arredondarCentavos(linha.total); linha.unitario = arredondarCentavos(linha.unitario); }
+  const ultima = [...linhas].reverse().find(l => l.total !== 0);
+  if (ultima) ultima.total = (centavos(ultima.total) + alvo - linhas.reduce((v,l) => v + centavos(l.total),0)) / 100;
+  return linhas;
+}
+
 export function calcularValoresPeriodo(
   apontamentos: Partial<Apontamento>[],
   valores: ValorVigencia[],
   opts?: OpcoesTabela,
 ): TotaisFinanceiros {
+  const pedagiosUsd: DespesaUsdDetalhe[] = [];
   const total = apontamentos.reduce<TotaisFinanceiros>((acc, apontamento) => {
     const quantidades = calcularTotais(apontamento);
     const tarifa = valorVigente(apontamento.data ?? "", valores, clienteDaTabela(apontamento, opts));
@@ -272,17 +319,19 @@ export function calcularValoresPeriodo(
       acc.outrasDespesas += outrasDespesas * cotacaoUsd;
       acc.despesasUsd = acc.despesasUsd ?? [];
       for (const despesa of [
-        { descricao: "Pedágio", valor: pedagio },
-        { descricao: apontamento.outras_despesas_descricao?.trim() || "Outras despesas", valor: outrasDespesas },
+        { descricao: "Pedágio", valor: pedagio, pedagio: true },
+        { descricao: apontamento.outras_despesas_descricao?.trim() || "Outras despesas", valor: outrasDespesas, pedagio: false },
       ]) {
         if (despesa.valor === 0) continue;
-        acc.despesasUsd.push({
+        const linha: DespesaUsdDetalhe = {
           data: apontamento.data ?? "",
           descricao: despesa.descricao,
           valor_usd: despesa.valor,
           cotacao_usd: cotacaoUsd,
           valor_brl: despesa.valor * cotacaoUsd,
-        });
+        };
+        acc.despesasUsd.push(linha);
+        if (despesa.pedagio) pedagiosUsd.push(linha);
       }
     } else {
       acc.pedagios += pedagio;
@@ -290,6 +339,7 @@ export function calcularValoresPeriodo(
     }
     return acc;
   }, {
+    valoresEmCentavos: true,
     horasTrabalhadas: 0,
     horasViagem: 0,
     km: 0,
@@ -312,8 +362,48 @@ export function calcularValoresPeriodo(
     despesasUsd: [],
   });
 
-  total.totalGeral = total.valorTrabalho + total.valorViagem + total.valorKm +
-    total.valorDiarias + total.pedagios + total.outrasDespesas;
+  // Round period categories, never individual appointments.
+  const diarias = total.diariasUsd ?? [];
+  const despesas = total.despesasUsd ?? [];
+  const categorias = [
+    { campo: "valorDiariasInteiras" as const, linhas: diarias.filter(l => l.tipo === "inteira") },
+    { campo: "valorMeiasDiarias" as const, linhas: diarias.filter(l => l.tipo === "meia") },
+    { campo: "valorJantasAvulsas" as const, linhas: diarias.filter(l => l.tipo === "janta") },
+    { campo: "valorDiariasIndependentes" as const, linhas: diarias.filter(l => l.tipo === "diaria") },
+    { campo: "pedagios" as const, linhas: despesas.filter(l => pedagiosUsd.includes(l)) },
+    { campo: "outrasDespesas" as const, linhas: despesas.filter(l => !pedagiosUsd.includes(l)) },
+  ];
+  const partes = categorias.map(categoria => {
+    const bruto = categoria.linhas.reduce((v, l) => v + l.valor_brl, 0);
+    const brl = (total[categoria.campo] ?? 0) - bruto;
+    total[categoria.campo] = arredondarCentavos(total[categoria.campo] ?? 0);
+    return { ...categoria, convertido: centavos(total[categoria.campo] ?? 0) - centavos(brl) };
+  });
+  const linhasUsd = [...diarias, ...despesas];
+  if (linhasUsd.length) {
+    const subtotal = linhasUsd.reduce((v, l) => v + l.valor_usd, 0);
+    const alvo = centavos(arredondarCentavos(subtotal) * (opts?.cotacaoUsd ?? 0));
+    const diferenca = alvo - partes.reduce((v, p) => v + p.convertido, 0);
+    const ultima = [...partes].reverse().find(p => p.linhas.some(l => l.valor_usd !== 0));
+    if (ultima) {
+      ultima.convertido += diferenca;
+      total[ultima.campo] = arredondarCentavos((total[ultima.campo] ?? 0) + diferenca / 100);
+    }
+    for (const parte of partes) {
+      let acumulado = 0;
+      let distribuido = 0;
+      parte.linhas.forEach((linha, index) => {
+        acumulado += linha.valor_brl;
+        const proximo = index === parte.linhas.length - 1 ? parte.convertido : centavos(acumulado);
+        linha.valor_brl = (proximo - distribuido) / 100;
+        distribuido = proximo;
+      });
+    }
+  }
+  for (const campo of ["valorTrabalho", "valorViagem", "valorKm"] as const) total[campo] = arredondarCentavos(total[campo]);
+  total.valorDiarias = arredondarCentavos(total.valorDiariasInteiras + total.valorMeiasDiarias + (total.valorJantasAvulsas ?? 0) + (total.valorDiariasIndependentes ?? 0));
+  total.totalGeral = arredondarCentavos(total.valorTrabalho + total.valorViagem + total.valorKm +
+    total.valorDiarias + total.pedagios + total.outrasDespesas);
   return total;
 }
 
@@ -324,14 +414,14 @@ export function calcularValorApontamento(
   opts?: OpcoesTabela,
 ) {
   const financeiro = calcularValoresPeriodo([apontamento], valores, opts);
-  const totalPecas = pecas.reduce((total, peca) =>
+  const totalPecas = arredondarCentavos(pecas.reduce((total, peca) =>
     apontamento.id && peca.apontamento_id === apontamento.id
       ? total + peca.quantidade * peca.valor_unitario
-      : total, 0);
+      : total, 0));
   return {
     financeiro,
     totalPecas,
-    totalGeral: financeiro.totalGeral + totalPecas,
+    totalGeral: arredondarCentavos(financeiro.totalGeral + totalPecas),
     tarifaDisponivel: valorVigente(apontamento.data ?? "", valores, clienteDaTabela(apontamento, opts)) !== null,
   };
 }

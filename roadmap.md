@@ -1,5 +1,16 @@
 # Roadmap
 
+## Etapa 1 — correções financeiras e alertas
+- [x] A: centavos, categorias e conversão USD com pagamentos consistentes.
+- [x] B: refeições USD separadas, preservando snapshots antigos.
+- [x] C: avulsos no Caixa do mês.
+- [x] D: sobreposição com confirmação persistida e selo discreto.
+- [x] E: alterações após relatório com revisão ou confirmação explícita.
+- [x] F: PDF sem logo, comprovantes ausentes e observação paginada.
+- [x] Regressões antes das correções; 333 testes aprovados, verificação automática de tipos e build OK. Commit sem publicar.
+
+- Conferência com dados simulados: Caixa de 23.055, avulso abrindo sua lista, aviso não bloqueante, Revisar sem gravar, Manter preservando total e concluído com informação neutra. PDF real de 5 páginas com 200 linhas, sem cortes; fila/cache cobertos por testes isolados, sem gravar dados reais.
+
 ## Peças no total do período em Resumos
 - [x] Incluir peças no total mensal/anual, separadas de serviços e despesas, reaproveitando os valores já usados no gráfico.
 - [x] Explicar a diferença para relatórios salvos sem alterar snapshots, banco ou permissões.

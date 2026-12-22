@@ -1,3 +1,4 @@
+import { recebimentosAvulsosQuery } from "@/lib/recebimentos-avulsos";
 import { LembretesPainel } from "@/components/LembretesPainel";
 import { NovoRecebimentoAvulsoButton } from "@/components/RecebimentosAvulsos";
 import { useMemo, useState } from "react";
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import {
   type ApontamentoComCliente,
   fetchApontamentos,
+  fetchClientes,
   formatDateBR,
   somarTotais,
   todayISO,
@@ -82,9 +84,9 @@ function LinhaCaixa({ item }: { item: CaixaItem }) {
       : item.status === "Previsto" ? "bg-info/15 text-info" : "bg-muted text-muted-foreground";
   return (
     <li>
-      <Link to="/relatorios-salvos" search={{ abrir: item.relatorio.id }} className="press flex min-h-14 items-center gap-2 py-2.5">
+      <Link to={item.avulso ? "/recebimentos-avulsos" : "/relatorios-salvos"} search={item.relatorio ? { abrir: item.relatorio.id } : {}} className="press flex min-h-14 items-center gap-2 py-2.5">
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{item.relatorio.cliente_nome}</span>
+          <span className="block truncate text-sm font-semibold">{item.clienteNome ?? item.relatorio?.cliente_nome}</span>
           <span className="mt-0.5 block text-xs text-muted-foreground">{item.data ? formatDateBR(item.data) : "Sem data prevista"} · {item.descricao}</span>
         </span>
         <span className="shrink-0 text-right">
@@ -109,7 +111,9 @@ function Resumo() {
     queryFn: fetchApontamentos,
   });
   const { data: relatorios = [] } = useQuery({ queryKey: ["relatorios-salvos"], queryFn: fetchRelatoriosSalvos, select: relatoriosConfirmados });
-  const caixa = useMemo(() => caixaDoMes(relatorios, mes, hoje), [relatorios, mes, hoje]);
+  const { data: avulsos = [] } = useQuery(recebimentosAvulsosQuery());
+  const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: fetchClientes });
+  const caixa = useMemo(() => caixaDoMes(relatorios, mes, hoje, avulsos, clientes), [relatorios, mes, hoje, avulsos, clientes]);
 
   const doPeriodo = useMemo(
     () => registrosDoPeriodo(apontamentos, chavePeriodo),
@@ -236,7 +240,7 @@ function Resumo() {
           {gruposCaixa.map((grupo) => <div key={grupo.titulo} className="mt-3">
             <p className="text-xs font-semibold uppercase text-muted-foreground">{grupo.titulo} · {grupo.itens.length}</p>
             {grupo.dica ? <p className="mt-1 text-xs text-muted-foreground">{grupo.dica}</p> : null}
-            {grupo.itens.length > 0 ? <ul className="divide-y divide-border">{grupo.itens.map((item) => <LinhaCaixa key={`${item.relatorio.id}-${item.parcela?.id ?? item.descricao}`} item={item} />)}</ul> : <p className="py-2 text-xs text-muted-foreground">Nenhum item.</p>}
+            {grupo.itens.length > 0 ? <ul className="divide-y divide-border">{grupo.itens.map((item) => <LinhaCaixa key={`${item.avulso?.id ?? item.relatorio?.id}-${item.parcela?.id ?? item.descricao}`} item={item} />)}</ul> : <p className="py-2 text-xs text-muted-foreground">Nenhum item.</p>}
           </div>)}
         </div> : null}
       </section>

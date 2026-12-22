@@ -28,6 +28,7 @@ export type Cliente = {
 export type Apontamento = {
   id: string;
   usar_valores_cliente?: boolean;
+  alertas_confirmados?: string[];
   data: string;
   cliente_id: string;
   cliente_final?: string | null;
@@ -237,8 +238,9 @@ export async function fetchApontamentos(): Promise<ApontamentoComCliente[]> {
       .order("data", { ascending: false })
       .order("created_at", { ascending: false })
       .order("id", { ascending: false }));
-    await writeCached(offlineCacheKeys.apontamentos, result);
-    return result;
+    const normalizados = result.map(a => ({ ...a, alertas_confirmados: Array.isArray(a.alertas_confirmados) ? a.alertas_confirmados.filter((v): v is string => typeof v === "string") : [] }));
+    const { mergeListCache } = await import("./list-cache");
+    return mergeListCache(offlineCacheKeys.apontamentos, "apontamentos", normalizados);
   } catch (error) {
     const cached = await readCached<ApontamentoComCliente[]>(offlineCacheKeys.apontamentos);
     if (cached) return cached;

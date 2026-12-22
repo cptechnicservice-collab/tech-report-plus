@@ -1,3 +1,4 @@
+import { centavos } from "./financeiro";
 import type { FormaPagamento, RelatorioSalvo, RelatorioResumo } from "@/lib/relatorios";
 
 export type Parcela = {
@@ -30,7 +31,7 @@ function addMonthsClamped(iso: string, months: number) {
 }
 
 export function gerarParcelas(total: number, quantidade: number, primeiroVencimento: string): Parcela[] {
-  const totalCentavos = Math.round(total * 100);
+  const totalCentavos = centavos(total);
   const base = Math.floor(totalCentavos / quantidade);
   return Array.from({ length: quantidade }, (_, index) => ({
     id: crypto.randomUUID(),
@@ -43,7 +44,7 @@ export function gerarParcelas(total: number, quantidade: number, primeiroVencime
   }));
 }
 
-export const somaParcelas = (parcelas: Parcela[]) => Math.round(parcelas.reduce((t, p) => t + p.valor, 0) * 100) / 100;
+export const somaParcelas = (parcelas: Parcela[]) => parcelas.reduce((t, p) => t + centavos(p.valor), 0) / 100;
 
 function diasEntre(a: string, b: string) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -80,7 +81,7 @@ export function recebimentosDoRelatorio(relatorio: RelatorioResumo, hoje = local
     }));
   }
   if (!relatorio.data_pagamento_prevista) return [];
-  const saldo = Math.max(0, relatorio.total_geral - relatorio.valor_recebido);
+  const saldo = Math.max(0, centavos(relatorio.total_geral) - centavos(relatorio.valor_recebido)) / 100;
   return [{
     relatorio,
     parcela: null,
@@ -110,6 +111,6 @@ export function relatorioComParcelas(relatorio: RelatorioSalvo, parcelas: Parcel
     valor_recebido: recebido,
     data_recebimento: ultima?.pago_em ?? null,
     forma_pagamento: ultima?.forma_pagamento ?? relatorio.forma_pagamento,
-    pagamento_status: recebido <= 0 ? "pendente" : recebido >= relatorio.total_geral ? "pago" : "parcial",
+    pagamento_status: centavos(recebido) <= 0 ? "pendente" : centavos(recebido) >= centavos(relatorio.total_geral) ? "pago" : "parcial",
   };
 }

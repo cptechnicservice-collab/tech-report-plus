@@ -10,8 +10,8 @@ import { PageShell, Section } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatDateBR, formatMinutes, normalizeTime, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
-import { apontamentoAlterado } from "@/components/ApontamentoForm";
-import { calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temValorUsd, textoDespesasUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
+import { apontamentoAlterado } from "@/lib/apontamento-alterado";
+import { arredondarCentavos, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temValorUsd, textoDespesasUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
 import { resumirDiariasUsd } from "@/lib/diarias-resumo";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
@@ -230,7 +230,7 @@ function Relatorio() {
   const cotacaoUsdNumero = cotacaoUsd && /^\d*[,.]?\d{0,4}$/.test(cotacaoUsd) && /\d/.test(cotacaoUsd) ? Number(cotacaoUsd.replace(",", ".")) : null;
   const temValorDolar = temValorUsd(filtrados);
   const cotacaoValida = cotacaoDiariasUsdValida(filtrados, cotacaoUsdNumero, cotacaoData);
-  const financeiros = useMemo(() => relatorioEmEdicao && !temValorDolar
+  const financeiros = useMemo(() => relatorioEmEdicao && (!temValorDolar || (cotacaoUsdNumero === relatorioEmEdicao.cotacao_usd && cotacaoData === relatorioEmEdicao.cotacao_data))
     ? relatorioEmEdicao.financeiro_snapshot
     : calcularValoresPeriodo(filtrados, valoresDisponiveis, { tabela: tabelaEfetiva, cotacaoUsd: cotacaoUsdNumero, cotacaoData }),
   [filtrados, valoresDisponiveis, tabelaEfetiva, relatorioEmEdicao, temValorDolar, cotacaoUsdNumero, cotacaoData]);
@@ -259,12 +259,13 @@ function Relatorio() {
     return [...grouped.values()];
   }, [pecasDosApontamentos, pecasSelecionadas, relatorioEmEdicao]);
   const totalPecas = useMemo(
-    () => pecasCombinadas.reduce((total, peca) => total + peca.preco * peca.quantidade, 0),
+    () => arredondarCentavos(pecasCombinadas.reduce((total, peca) => total + peca.preco * peca.quantidade, 0)),
     [pecasCombinadas],
   );
   const totalDespesasSalvas = relatorioEmEdicao?.total_despesas ?? 0;
   const descontoSalvo = relatorioEmEdicao?.desconto ?? 0;
-  const totalRelatorio = Math.max(0, financeiros.totalGeral + totalPecas + totalDespesasSalvas - descontoSalvo);
+  const totalRelatorio = relatorioEmEdicao && financeiros === relatorioEmEdicao.financeiro_snapshot && totalPecas === arredondarCentavos(relatorioEmEdicao.total_pecas)
+    ? relatorioEmEdicao.total_geral : arredondarCentavos(Math.max(0, financeiros.totalGeral + totalPecas + arredondarCentavos(totalDespesasSalvas) - descontoSalvo));
   const diariasUsd = financeiros.diariasUsd ?? [];
   const despesasUsd = financeiros.despesasUsd ?? [];
   const resumoDiarias = resumirDiariasUsd(diariasUsd, despesasUsd);
@@ -281,7 +282,7 @@ function Relatorio() {
       ]);
       const antes = { ...relatorioEmEdicao, pecas_snapshot: pecasCombinadas, total_pecas: totalPecas, total_geral: totalRelatorio };
       const depois = reconstruirRelatorio(antes, atuais, tarifas, {
-        inicio, fim, usarValoresAtuais: !automatico && usarValoresAtuais, tabela: tabelaEfetiva,
+        somenteSelecionados: true, inicio, fim, usarValoresAtuais: !automatico && usarValoresAtuais, tabela: tabelaEfetiva,
         incluirPecas: !automatico && incluirPecas, apontamentoPecas: partes,
         cotacaoUsd: cotacaoUsdNumero, cotacaoData,
       });
@@ -290,10 +291,6 @@ function Relatorio() {
         return atual && !apontamentoAlterado(snapshot, atual);
       })) {
         toast.info("Nenhuma alteração nos apontamentos");
-        return;
-      }
-      if (depois.apontamentos_snapshot.length === 0) {
-        toast.warning("Nenhum apontamento no período selecionado");
         return;
       }
       setComparacao({ antes, depois });
@@ -364,7 +361,7 @@ function Relatorio() {
   const save = useMutation({
     mutationFn: async () => {
       const cliente = relatorioEmEdicao?.cliente_snapshot ?? clientes.find((item) => item.id === clienteId);
-      if (!cliente || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0) throw new Error("Selecione um cliente com apontamentos no período.");
+      if (!cliente || clienteId === "all" || !inicio || !fim || invalidPeriod || (filtrados.length === 0 && !relatorioEmEdicao)) throw new Error("Selecione um cliente com apontamentos no período.");
       if (!pecasValidas) throw new Error("Informe uma quantidade maior que zero para cada peça.");
       if (!cotacaoValida) throw new Error("Informe a cotação do dólar e a data da cotação.");
       const report = {
@@ -411,7 +408,7 @@ function Relatorio() {
   const generate = async () => {
     const cliente = relatorioEmEdicao?.cliente_snapshot ?? clientes.find((item) => item.id === clienteId);
     if (!cliente || !inicio || !fim || invalidPeriod) return;
-    if (filtrados.length === 0) {
+    if (filtrados.length === 0 && !relatorioEmEdicao) {
       toast.warning("Nenhum apontamento no período selecionado");
       return;
     }
@@ -664,7 +661,7 @@ function Relatorio() {
         </dl>
       </Section>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || filtrados.length === 0 || !pecasValidas || !cotacaoValida || save.isPending} onClick={() => {
+        <Button variant="outline" className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || (filtrados.length === 0 && !relatorioEmEdicao) || !pecasValidas || !cotacaoValida || save.isPending} onClick={() => {
           if ((relatorioEmEdicao?.valor_recebido ?? 0) > totalRelatorio) setAvisoRecebido(true);
           else save.mutate();
         }}>
