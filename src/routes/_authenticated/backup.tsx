@@ -1,87 +1,73 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Upload } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Download, FileUp } from "lucide-react";
 import { toast } from "sonner";
 import { PageShell, Section } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { analisarBackup, BACKUP_TABLES, buscarTabelasBackup, exportarBackup, parseBackup, restaurarBackup, type AnaliseBackup, type BackupData } from "@/lib/backup";
-import { getOfflineQueueStatus } from "@/lib/offline.queue";
-import { shareOrDownloadBlob } from "@/lib/pdf-report.utils";
-
-const nomes: Record<string, string> = {
-  clientes: "Clientes", valores_vigencia: "Valores", pecas: "Peças", apontamentos: "Apontamentos",
-  apontamento_pecas: "Peças dos apontamentos", orcamentos: "Orçamentos", orcamento_itens: "Itens dos orçamentos",
-  relatorios_salvos: "Relatórios salvos", recebimentos_avulsos: "Recebimentos avulsos", agendamentos: "Agenda",
-  lembretes: "Lembretes", dados_empresa: "Dados da empresa",
-};
+import { Checkbox } from "@/components/ui/checkbox";
+import { conferirBackup, gerarBackup, lerBackup, restaurarBackup, salvarArquivoBackup, type ResultadoRestauracao } from "@/lib/backup";
+import type { Entity } from "@/lib/offline.types";
+import { PAI, ROTULO_TABELA } from "@/lib/registros";
 
 export const Route = createFileRoute("/_authenticated/backup")({
   head: () => ({ meta: [
-    { title: "Backup dos dados — CP TECHNIC Horas" },
-    { name: "description", content: "Exporte todos os dados e restaure somente registros ausentes." },
-    { property: "og:title", content: "Backup dos dados — CP TECHNIC Horas" },
-    { property: "og:description", content: "Cópia privada completa com restauração segura." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
+    { title: "Backup — CP TECHNIC Horas" },
+    { name: "description", content: "Guarde uma cópia dos seus dados e restaure o que faltar." },
   ] }),
-  component: Backup,
+  component: BackupPage,
 });
 
-function Backup() {
+const erro = (error: unknown) => toast.error(error instanceof Error ? error.message : "Não foi possível concluir. Tente novamente com internet.");
+const tamanho = (bytes: number) => bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
+
+function BackupPage() {
   const queryClient = useQueryClient();
-  const [incluirArquivos, setIncluirArquivos] = useState(false);
-  const [carregandoArquivo, setCarregandoArquivo] = useState(false);
-  const [selecionado, setSelecionado] = useState<{ backup: BackupData; analise: AnaliseBackup; nome: string } | null>(null);
-  const exportar = useMutation({
-    mutationFn: async () => {
-      const pendencias = await getOfflineQueueStatus();
-      if (pendencias.pending > 0) toast.warning(`${pendencias.pending} item(ns) ainda não sincronizado(s): sincronize antes para um backup completo.`);
-      const resultado = await exportarBackup(incluirArquivos);
-      const blob = new Blob([JSON.stringify(resultado.backup)], { type: "application/json" });
-      await shareOrDownloadBlob(blob, `cp-technic-backup-${new Date().toISOString().slice(0, 10)}.json`, "Backup CP TECHNIC");
-      return resultado.falhasArquivos;
-    },
-    onSuccess: falhas => toast.success(falhas ? `Backup exportado; ${falhas} arquivo(s) não puderam ser incluídos.` : "Backup exportado"),
-    onError: error => toast.error(error instanceof Error ? error.message : "Não foi possível exportar o backup"),
+  const [comArquivos, setComArquivos] = useState(true);
+  const [andamento, setAndamento] = useState("");
+  const [escolhidas, setEscolhidas] = useState<ReadonlySet<Entity>>(new Set());
+  const gerar = useMutation({ networkMode: "always", mutationFn: () => gerarBackup(comArquivos, setAndamento), onError: erro, onSettled: () => setAndamento("") });
+  const abrir = useMutation({
+    networkMode: "always",
+    mutationFn: async (file: File) => { const backup = lerBackup(await file.text()); return { backup, conferencia: await conferirBackup(backup) }; },
+    onSuccess: ({ conferencia }) => setEscolhidas(new Set(conferencia.filter((item) => item.ausentes.length > 0 && !PAI[item.tabela]).map((item) => item.tabela))),
+    onError: erro,
   });
   const restaurar = useMutation({
-    mutationFn: restaurarBackup,
-    onSuccess: async quantidade => {
-      await queryClient.invalidateQueries();
-      setSelecionado(null);
-      toast.success(`${quantidade} registro(s) restaurado(s). Nenhum existente foi alterado.`);
-    },
-    onError: error => toast.error(`${error instanceof Error ? error.message : "Não foi possível restaurar"}. Registros já restaurados continuam salvos; você pode tentar novamente.`),
+    networkMode: "always",
+    mutationFn: async (): Promise<ResultadoRestauracao> => { if (!abrir.data) throw new Error("Escolha o arquivo de backup."); return restaurarBackup(abrir.data.backup, escolhidas, setAndamento); },
+    onSuccess: () => { abrir.reset(); void queryClient.invalidateQueries(); },
+    onError: erro,
+    onSettled: () => setAndamento(""),
   });
-  const carregarArquivo = async (file?: File) => {
-    if (!file) return;
-    setCarregandoArquivo(true);
-    try {
-      const backup = parseBackup(JSON.parse(await file.text()));
-      const analise = analisarBackup(backup, await buscarTabelasBackup());
-      setSelecionado({ backup, analise, nome: file.name });
-    } catch (error) {
-      setSelecionado(null);
-      toast.error(error instanceof Error ? error.message : "Arquivo inválido");
-    } finally { setCarregandoArquivo(false); }
-  };
-  return <PageShell title="Backup dos dados" subtitle="Exporte tudo e restaure sem sobrescrever" backTo="/mais">
-    <Section title="Exportar tudo" hint="Requer internet">
-      <p className="text-sm text-muted-foreground">Inclui cadastros, apontamentos, relatórios, orçamentos, agenda e lembretes. Se houver alterações ainda não sincronizadas, você será avisado.</p>
-      <label className="mt-5 flex min-h-12 items-center justify-between gap-4"><span className="text-sm font-medium">Incluir fotos e comprovantes</span><Switch checked={incluirArquivos} onCheckedChange={setIncluirArquivos} aria-label="Incluir fotos e comprovantes" /></label>
-      <Button className="mt-4 h-12 w-full" disabled={exportar.isPending} onClick={() => exportar.mutate()}><Download className="mr-2 h-4 w-4" />{exportar.isPending ? "Preparando backup..." : "Exportar tudo"}</Button>
+  const faltando = (abrir.data?.conferencia ?? []).filter((item) => item.ausentes.length > 0);
+  const diferentes = (abrir.data?.conferencia ?? []).reduce((total, item) => total + item.diferentes, 0);
+  const ocupado = gerar.isPending || abrir.isPending || restaurar.isPending;
+  const alternar = (tabela: Entity) => setEscolhidas((atuais) => { const novas = new Set(atuais); if (!novas.delete(tabela)) novas.add(tabela); return novas; });
+  return <PageShell title="Backup" subtitle="Cópia dos seus dados" backTo="/mais">
+    <Section title="Fazer backup">
+      <p className="text-sm text-muted-foreground">Gera um arquivo com clientes, apontamentos, relatórios, recebimentos, orçamentos, peças, valores e agenda. Guarde no iCloud, no Drive ou no e-mail. Ele tem dados de clientes: não compartilhe com outras pessoas.</p>
+      <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><Checkbox className="h-5 !min-h-0 w-5" checked={comArquivos} disabled={ocupado} onCheckedChange={(value) => { setComArquivos(value === true); gerar.reset(); }} />Incluir fotos e comprovantes</label>
+      {gerar.data ? <>
+        <p role="status" className="text-sm font-semibold">Pronto: {gerar.data.registros} registros, {gerar.data.arquivos} fotos e comprovantes, {tamanho(gerar.data.arquivo.size)}.</p>
+        {gerar.data.ausentes > 0 ? <p className="text-sm text-warning-foreground">{gerar.data.ausentes} arquivo(s) não puderam ser lidos e ficaram fora do backup.</p> : null}
+        <Button className="h-12 w-full rounded-2xl" onClick={() => void salvarArquivoBackup(gerar.data.arquivo)}><Download className="mr-2 h-5 w-5" />Salvar arquivo</Button>
+      </> : <Button className="h-12 w-full rounded-2xl" disabled={ocupado} onClick={() => gerar.mutate()}>{gerar.isPending ? andamento || "Preparando…" : "Preparar backup"}</Button>}
     </Section>
-    <Section title="Restaurar de um arquivo">
-      <p className="text-sm text-muted-foreground">Somente registros que não existem mais serão adicionados. Registros atuais, mesmo diferentes, nunca serão substituídos.</p>
-      <Button asChild variant="outline" className="mt-4 h-12 w-full" disabled={carregandoArquivo}><label><Upload className="mr-2 h-4 w-4" />{carregandoArquivo ? "Conferindo arquivo..." : "Escolher arquivo JSON"}<input type="file" accept="application/json,.json" className="sr-only" disabled={carregandoArquivo} onChange={event => { void carregarArquivo(event.target.files?.[0]); event.target.value = ""; }} /></label></Button>
-      {selecionado ? <div className="mt-5"><p className="truncate text-sm font-semibold">{selecionado.nome}</p><ul className="mt-3 divide-y divide-border rounded-xl border border-border px-3">
-        {BACKUP_TABLES.filter(tabela => { const r = selecionado.analise[tabela]; return r.novos + r.iguais + r.diferentes > 0; }).map(tabela => { const r = selecionado.analise[tabela]; return <li key={tabela} className="py-3 text-sm"><p className="font-medium">{nomes[tabela]}</p><p className="mt-1 text-xs text-muted-foreground">{r.novos} novo(s) · {r.iguais} igual(is) · {r.diferentes} diferente(s)</p></li>; })}
-      </ul>
-      <AlertDialog><AlertDialogTrigger asChild><Button className="mt-4 h-12 w-full" disabled={restaurar.isPending}>Restaurar somente ausentes</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Restaurar registros ausentes?</AlertDialogTitle><AlertDialogDescription>Os novos registros serão adicionados à sua conta. Nada que já existe será alterado ou apagado.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => restaurar.mutate(selecionado.backup)}>Restaurar</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-      {restaurar.isPending ? <p className="mt-3 text-center text-sm text-muted-foreground">Restaurando... mantenha o app aberto.</p> : null}</div> : null}
+    <Section title="Restaurar">
+      <p className="text-sm text-muted-foreground">Traz de volta só o que não existe mais no app. O que já existe nunca é alterado. Antes de restaurar, você vê a lista.</p>
+      <Button asChild variant="outline" className="h-12 w-full rounded-2xl"><label className={ocupado ? "pointer-events-none opacity-50" : ""}><FileUp className="mr-2 h-5 w-5" />{abrir.isPending ? "Conferindo…" : "Escolher arquivo de backup"}<input type="file" accept="application/json,.json" className="sr-only" disabled={ocupado} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) { restaurar.reset(); abrir.mutate(file); } }} /></label></Button>
+      {abrir.data ? <div role="status" className="space-y-3">
+        <p className="text-sm">{abrir.data.backup.geradoEm ? `Backup de ${new Date(abrir.data.backup.geradoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. ` : ""}{faltando.length === 0 ? "Não falta nada: todos os registros do backup continuam no app." : "Faltam no app:"}</p>
+        {faltando.map((item) => PAI[item.tabela] ? <p key={item.tabela} className="text-xs text-muted-foreground">{ROTULO_TABELA[item.tabela]}: {item.ausentes.length} (voltam junto)</p>
+          : <label key={item.tabela} className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm"><Checkbox className="mt-0.5 h-5 !min-h-0 w-5" checked={escolhidas.has(item.tabela)} onCheckedChange={() => alternar(item.tabela)} /><span className="min-w-0"><span className="block font-semibold">{ROTULO_TABELA[item.tabela]}: {item.ausentes.length}</span><span className="mt-1 block break-words text-xs text-muted-foreground">{item.nomes.slice(0, 5).join("; ")}{item.nomes.length > 5 ? `; e mais ${item.nomes.length - 5}` : ""}</span></span></label>)}
+        {diferentes > 0 ? <p className="text-xs text-muted-foreground">{diferentes} registro(s) mudaram depois do backup e ficam como estão no app.</p> : null}
+        {faltando.length > 0 ? <Button className="h-12 w-full rounded-2xl" disabled={ocupado || escolhidas.size === 0} onClick={() => restaurar.mutate()}>{restaurar.isPending ? andamento || "Restaurando…" : "Restaurar o que falta"}</Button> : null}
+      </div> : null}
+      {restaurar.data ? <div role="status" className="space-y-1 text-sm">
+        <p className="font-semibold">{restaurar.data.restaurados} registro(s) e {restaurar.data.arquivos} arquivo(s) restaurados.</p>
+        {restaurar.data.falhas.map((falha, index) => <p key={index} className="break-words text-destructive">{falha}</p>)}
+      </div> : null}
     </Section>
   </PageShell>;
 }

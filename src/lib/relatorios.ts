@@ -284,7 +284,7 @@ export function etapaRelatorio(relatorio: RelatorioResumo, hoje = localTodayISO(
   return { ...base, etapa: "enviar", rotulo: "A enviar", detalhe: `${dataCurta(relatorio.inicio)} a ${dataCurta(relatorio.fim)} · pronto há ${prontoDias} ${prontoDias === 1 ? "dia" : "dias"}` };
 }
 
-function normalizeRelatorio(item: RelatorioSalvo): RelatorioSalvo {
+export function normalizeRelatorio(item: RelatorioSalvo): RelatorioSalvo {
   const recebido = Number(item.valor_recebido ?? 0);
   const despesas = Array.isArray(item.despesas_snapshot)
     ? item.despesas_snapshot.map((despesa) => ({

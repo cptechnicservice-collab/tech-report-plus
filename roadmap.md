@@ -296,4 +296,4 @@
 - [x] Lixeira e restauração online com os mesmos IDs, filhos e referências ausentes anuladas; consultas invalidadas.
 - [x] Versões dos relatórios com PDF identificado, confirmação de totais e aviso para concluído ou com pagamento.
 - [x] Backup JSON completo com arquivos opcionais, análise por tabela, formato antigo e restauração somente de registros ausentes.
-- [x] Testes PostgreSQL isolados e unitários criados antes das funções; 341 testes aprovados e compilação automática verificada. Sem navegador, dados reais alterados ou publicação.
+- [x] Testes PostgreSQL isolados e unitários criados antes das funções; 351 testes aprovados, typecheck e build verificados. Sem navegador, dados reais alterados ou publicação.

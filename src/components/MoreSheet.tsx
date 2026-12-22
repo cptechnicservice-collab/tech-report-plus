@@ -11,7 +11,7 @@ import {
   CircleDollarSign,
   ClipboardList,
   Database,
-  DatabaseBackup,
+  HardDriveDownload,
   Package,
   Trash2,
   Users,
@@ -33,8 +33,6 @@ import { openSyncPanel } from "@/lib/offline-events";
 import { useSignOut } from "@/hooks/use-sign-out";
 
 const options = [
-  { to: "/lixeira", label: "Lixeira", icon: Trash2 },
-  { to: "/backup", label: "Backup dos dados", icon: DatabaseBackup },
   { to: "/otimizar-arquivos", label: "Otimizar fotos e comprovantes", icon: Database },
   { to: "/agenda", label: "Agenda", icon: CalendarDays },
   { to: "/clientes", label: "Clientes", icon: Users },
@@ -44,6 +42,8 @@ const options = [
   { to: "/recebimentos-avulsos", label: "Recebimento avulso", icon: CircleDollarSign },
   { to: "/orcamentos", label: "Orçamentos", icon: ClipboardList },
   { to: "/dados-empresa", label: "Dados da empresa", icon: Building2 },
+  { to: "/lixeira", label: "Lixeira", icon: Trash2 },
+  { to: "/backup", label: "Backup", icon: HardDriveDownload },
 ] as const;
 
 type MoreSheetProps = {

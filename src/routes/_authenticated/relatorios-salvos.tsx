@@ -6,6 +6,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, ChevronDown, CircleAlert, CircleCheck, Clock3, Download, Eye, EyeOff, FilePenLine, FileText, HandCoins, History, ImagePlus, MessageSquareText, Paperclip, Plus, ReceiptText, Search, Send, SlidersHorizontal, Trash2, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { VersoesRelatorioSheet } from "@/components/VersoesRelatorioSheet";
 
 import { PageShell, Section } from "@/components/PageShell";
 import {
@@ -28,7 +29,6 @@ import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParce
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
 import { generateClientReport, generatePaymentReceipt } from "@/lib/pdf-report";
 import { alertaApontamentosRelatorio, fetchRelatoriosComApontamentos, etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
-import { listarVersoesRelatorio, restaurarRegistro, type RegistroVersao } from "@/lib/versoes";
 
 type DespesaEditavel = Omit<DespesaRelatorio, "valor"> & { valor: string; anexos: AnexoDespesa[] };
 
@@ -128,9 +128,7 @@ function RelatoriosSalvos() {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [etapaFiltro, setEtapaFiltro] = useState<EtapaContador | null>(null);
   const [expandidoId, setExpandidoId] = useState<string | null>(null);
-  const [versoesRelatorio, setVersoesRelatorio] = useState<RelatorioResumo | null>(null);
-  const [versaoRestaurar, setVersaoRestaurar] = useState<RegistroVersao | null>(null);
-  const [gerandoVersaoId, setGerandoVersaoId] = useState<string | null>(null);
+  const [versoesDe, setVersoesDe] = useState<RelatorioResumo | null>(null);
   const queryClient = useQueryClient();
   const apontamentosQuery = useQuery({ queryKey: ["apontamentos"], queryFn: fetchApontamentos, networkMode: "always" });
   const vinculosQuery = useQuery({ queryKey: ["relatorios-apontamentos"], queryFn: fetchRelatoriosComApontamentos, networkMode: "always" });
@@ -147,28 +145,6 @@ function RelatoriosSalvos() {
     onError: () => toast.error("Não foi possível guardar a confirmação"),
   });
   const { data: relatorios = [], isLoading } = useQuery({ queryKey: ["relatorios-salvos"], queryFn: fetchRelatoriosSalvos });
-  const versoesQuery = useQuery({
-    queryKey: ["versoes-relatorio", versoesRelatorio?.id],
-    queryFn: () => listarVersoesRelatorio(versoesRelatorio!.id),
-    enabled: Boolean(versoesRelatorio),
-    networkMode: "always",
-    retry: false,
-  });
-  const restaurarVersao = useMutation({
-    mutationFn: restaurarRegistro,
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] }),
-        queryClient.invalidateQueries({ queryKey: ["relatorios-apontamentos"] }),
-        queryClient.invalidateQueries({ queryKey: ["versoes-relatorio"] }),
-      ]);
-      setVersaoRestaurar(null);
-      setVersoesRelatorio(null);
-      toast.success("Versão restaurada; o estado anterior também foi guardado");
-    },
-    onError: error => toast.error(error instanceof Error ? error.message : "Não foi possível restaurar a versão"),
-  });
-
   useEffect(() => {
     if (search.status) {
       window.localStorage.setItem(STATUS_FILTER_STORAGE_KEY, search.status);
@@ -310,30 +286,6 @@ function RelatoriosSalvos() {
     } finally {
       setGeneratingId(null);
     }
-  };
-
-  const generateVersao = async (versao: RegistroVersao) => {
-    setGerandoVersaoId(versao.id);
-    try {
-      const item = versao.dados as unknown as RelatorioSalvo;
-      await generateClientReport(
-        item.cliente_snapshot,
-        item.apontamentos_snapshot,
-        item.valores_snapshot,
-        item.pecas_snapshot,
-        item.inicio,
-        item.fim,
-        item.financeiro_snapshot,
-        item.observacao_relatorio ?? "",
-        item.despesas_snapshot ?? [],
-        item.numero_relatorio,
-        item.desconto ?? 0,
-        { cotacaoUsd: item.cotacao_usd ?? null, cotacaoData: item.cotacao_data ?? null },
-        "VERSÃO ANTERIOR",
-      );
-    } catch (error) {
-      toast.error(error instanceof Error ? `Não foi possível gerar o PDF: ${error.message}` : "Não foi possível gerar o PDF");
-    } finally { setGerandoVersaoId(null); }
   };
 
   const openRecebimento = async (summary: RelatorioResumo) => {
@@ -713,10 +665,10 @@ function RelatoriosSalvos() {
                     <Button asChild variant="outline" className="h-10 rounded-xl"><Link to="/relatorio" search={{ relatorio: item.id }}><FilePenLine className="mr-2 h-4 w-4" />Editar</Link></Button>
                     <Button variant="outline" className="h-10 rounded-xl" onClick={() => openRecebimento(item)}><HandCoins className="mr-2 h-4 w-4" />Recebimento</Button>
                     <Button variant="outline" className="h-10 rounded-xl" onClick={() => openObservacao(item)}><MessageSquareText className="mr-2 h-4 w-4" />Valores e obs.</Button>
-                    <Button variant="outline" className="h-10 rounded-xl" onClick={() => setVersoesRelatorio(item)}><History className="mr-2 h-4 w-4" />Versões</Button>
+                    <Button variant="outline" className="h-10 rounded-xl" onClick={() => setVersoesDe(item)}><History className="mr-2 h-4 w-4" />Versões</Button>
                     <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === item.id} onClick={() => void generate(item)}><Download className="mr-2 h-4 w-4" />Relatório</Button>
-                    {item.valor_recebido > 0 ? <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === `recibo-${item.id}`} onClick={() => void generateReceipt(item)}><ReceiptText className="mr-2 h-4 w-4" />Recibo</Button> : <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} será removido. Os apontamentos originais não serão apagados. Você pode recuperar em Mais → Lixeira.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
-                    {item.valor_recebido > 0 ? <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="col-span-2 h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} será removido. Os apontamentos originais não serão apagados. Você pode recuperar em Mais → Lixeira.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> : null}
+                    {item.valor_recebido > 0 ? <Button variant="secondary" className="h-10 rounded-xl" disabled={generatingId === `recibo-${item.id}`} onClick={() => void generateReceipt(item)}><ReceiptText className="mr-2 h-4 w-4" />Recibo</Button> : <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} vai para a Lixeira. Os apontamentos originais não serão apagados. Você pode recuperar em Mais → Lixeira.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
+                    {item.valor_recebido > 0 ? <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" className="col-span-2 h-10 rounded-xl text-destructive"><Trash2 className="mr-2 h-4 w-4" />Excluir</Button></AlertDialogTrigger><AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-2xl"><AlertDialogHeader><AlertDialogTitle>Excluir relatório?</AlertDialogTitle><AlertDialogDescription>O relatório salvo de {item.cliente_nome} vai para a Lixeira. Os apontamentos originais não serão apagados. Você pode recuperar em Mais → Lixeira.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => remove.mutate(item.id)}>Excluir</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> : null}
                   </div>
                 </div> : null}
               </li>;
@@ -804,29 +756,7 @@ function RelatoriosSalvos() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Drawer open={Boolean(versoesRelatorio)} onOpenChange={open => { if (!open && !restaurarVersao.isPending) setVersoesRelatorio(null); }}>
-        <DrawerContent className="mx-auto max-w-lg rounded-t-3xl">
-          <DrawerHeader className="text-left"><DrawerTitle>Versões do relatório</DrawerTitle><DrawerDescription>{versoesRelatorio?.cliente_nome} · estados guardados antes das alterações</DrawerDescription></DrawerHeader>
-          <div data-vaul-no-drag className="max-h-[65vh] min-h-0 overflow-y-auto px-4 pb-5">
-            {versoesQuery.isPending ? <p className="py-5 text-sm text-muted-foreground">Carregando versões...</p> : versoesQuery.isError ? <div className="py-4"><p className="text-sm text-muted-foreground">{versoesQuery.error instanceof Error ? versoesQuery.error.message : "Não foi possível consultar as versões."}</p><Button variant="outline" className="mt-3" onClick={() => void versoesQuery.refetch()}>Tentar novamente</Button></div> : (versoesQuery.data?.length ?? 0) === 0 ? <p className="py-5 text-sm text-muted-foreground">Ainda não há versões anteriores deste relatório.</p> : <ul className="space-y-3">
-              {versoesQuery.data?.map(versao => {
-                const total = Number(versao.dados["total_geral"] ?? 0);
-                const status = String(versao.dados["status_relatorio"] ?? "pendente");
-                return <li key={versao.id} className="rounded-xl border border-border p-3">
-                  <p className="text-sm font-semibold">{new Date(versao.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>
-                  <p className="mt-1 text-sm"><span className="font-bold tabular-nums text-primary">{formatCurrency(total)}</span><span className="text-muted-foreground"> · {statusRelatorioOptions.find(option => option.value === status)?.label ?? status}</span></p>
-                  <div className="mt-3 grid grid-cols-2 gap-2"><Button variant="outline" size="sm" disabled={gerandoVersaoId === versao.id} onClick={() => void generateVersao(versao)}><Download className="mr-2 h-4 w-4" />{gerandoVersaoId === versao.id ? "Gerando..." : "Ver PDF"}</Button><Button variant="outline" size="sm" onClick={() => setVersaoRestaurar(versao)}>Restaurar esta versão</Button></div>
-                </li>;
-              })}
-            </ul>}
-          </div>
-        </DrawerContent>
-      </Drawer>
-      <AlertDialog open={Boolean(versaoRestaurar)} onOpenChange={open => { if (!open && !restaurarVersao.isPending) setVersaoRestaurar(null); }}>
-        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Restaurar esta versão?</AlertDialogTitle><AlertDialogDescription>
-          {versaoRestaurar && versoesRelatorio ? <>Total atual {formatCurrency(versoesRelatorio.total_geral)} → total da versão {formatCurrency(Number(versaoRestaurar.dados["total_geral"] ?? 0))}.<br /><br />A versão atual será guardada automaticamente antes da restauração.{versoesRelatorio.status_relatorio === "concluido" || versoesRelatorio.valor_recebido > 0 ? <><br /><br /><strong>Atenção: este relatório está concluído ou já possui pagamento. Confira os valores e recebimentos antes de confirmar.</strong></> : null}</> : null}
-        </AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={restaurarVersao.isPending}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={restaurarVersao.isPending} onClick={event => { event.preventDefault(); if (versaoRestaurar) restaurarVersao.mutate(versaoRestaurar); }}>{restaurarVersao.isPending ? "Restaurando..." : "Restaurar"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
-      </AlertDialog>
+      {versoesDe ? <VersoesRelatorioSheet relatorio={versoesDe} onClose={() => setVersoesDe(null)} /> : null}
       {anexoAberto ? <ArquivoComprovante refValue={anexoAberto} onClose={() => setAnexoAberto(null)} /> : null}
     </PageShell>
   );
