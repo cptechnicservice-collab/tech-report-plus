@@ -14,10 +14,12 @@ function par(inicio?: string | null, fim?: string | null): [number, number] | nu
 /** Drawing only: hours and amounts still come from the shared calculation helpers. */
 export function barraDoDia(a: Horarios): { inicio: number; fim: number; segmentos: SegmentoDia[]; marcas: string[] } | null {
   const ida = par(a.viagem_ida_saida, a.viagem_ida_chegada);
-  const trabalho = par(a.trabalho_inicio, a.trabalho_fim);
+  let trabalho = par(a.trabalho_inicio, a.trabalho_fim);
+  // After an overnight trip, the work happens on the next day.
+  if (ida && trabalho && ida[1] > DIA && trabalho[0] < ida[0]) trabalho = [trabalho[0] + DIA, trabalho[1] + DIA];
   let volta = par(a.viagem_volta_saida, a.viagem_volta_chegada);
   // A return trip after midnight belongs to the end of the same working day.
-  if (trabalho && volta && trabalho[1] > DIA && volta[0] < trabalho[0]) volta = [volta[0] + DIA, volta[1] + DIA];
+  if (volta && (trabalho ? trabalho[1] > DIA && volta[0] < trabalho[0] : ida !== null && ida[1] > DIA && volta[0] < ida[0])) volta = [volta[0] + DIA, volta[1] + DIA];
   const segmentos: SegmentoDia[] = [];
   if (ida) segmentos.push({ tipo: "viagem", de: ida[0], ate: ida[1] });
   if (trabalho) {

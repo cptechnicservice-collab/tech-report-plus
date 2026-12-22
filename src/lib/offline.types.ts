@@ -26,6 +26,9 @@ export type QueueItem = {
   lastError?: string;
   nextAttemptAt?: number;
   userId: string;
+  forcar?: boolean;
+  /** Server version that is newer than this change; only the user decides which one stays. */
+  conflito?: { em: string; tipo: "alterado" | "excluido" };
 };
 
 export interface OfflineDB extends DBSchema {

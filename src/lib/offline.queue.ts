@@ -1,5 +1,6 @@
 import type { Entity, QueueItem } from "./offline.types";
 import { database, activeUserId, emitChange, OFFLINE_EVENT, LAST_SYNC_KEY } from "./offline.storage";
+import { atualizarNaFila, trocarNaFila, type NovaOperacao } from "./offline.escrita";
 export async function pendingCount() {
   if (typeof indexedDB === "undefined") return 0;
   const userId = await activeUserId();
@@ -72,27 +73,28 @@ export async function getOfflineQueueStatus() {
   };
 }
 
+/** For a conflict, trying again means keeping this device's version. */
 export async function retryQueueItem(queueId: number) {
   const userId = await activeUserId();
   if (!userId) return false;
-  const db = await database();
-  const item = await db.get("queue", queueId);
-  if (!item || item.userId !== userId) return false;
-  const { lastError: _lastError, nextAttemptAt: _nextAttemptAt, ...retryableItem } = item;
-  await db.put("queue", { ...retryableItem, attempts: 0 });
-  emitChange();
-  return true;
+  let mudou = false;
+  await atualizarNaFila(queueId, (item) => {
+    if (item.userId !== userId) return item;
+    mudou = true;
+    const { lastError: _erro, nextAttemptAt: _proxima, conflito, ...livre } = item;
+    return { ...livre, attempts: 0, ...(conflito ? { forcar: true } : {}) };
+  });
+  if (mudou) emitChange();
+  return mudou;
 }
 
 export async function discardQueueItem(queueId: number) {
   const userId = await activeUserId();
   if (!userId) return false;
-  const db = await database();
-  const item = await db.get("queue", queueId);
-  if (!item || item.userId !== userId) return false;
-  await db.delete("queue", queueId);
-  emitChange();
-  return true;
+  let mudou = false;
+  await atualizarNaFila(queueId, (item) => { mudou = item.userId === userId; return mudou ? null : item; });
+  if (mudou) emitChange();
+  return mudou;
 }
 
 export async function getPendingRecordIds(entity: Entity) {
@@ -117,15 +119,9 @@ export function subscribeOfflineStatus(listener: () => void) {
   };
 }
 
-export async function enqueue(item: Omit<QueueItem, "queueId" | "createdAt">) {
-  const db = await database();
-  const existing = await db.getAll("queue");
-  const prior = existing.find(
-    (queued) => queued.entity === item.entity && queued.recordId === item.recordId,
-  );
-  if (prior?.queueId != null) await db.delete("queue", prior.queueId);
-  await db.add("queue", { ...item, createdAt: Date.now() });
-  emitChange();
+/** Replaces the pending change of each record atomically; `descartar` also drops operations made useless by it. */
+export async function enqueue(item: NovaOperacao | NovaOperacao[], descartar?: (item: QueueItem) => boolean) {
+  await trocarNaFila(Array.isArray(item) ? item : [item], descartar);
 }
 
 export async function requireUserId() {

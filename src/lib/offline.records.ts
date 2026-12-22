@@ -9,14 +9,15 @@ import type { DadosEmpresa } from "@/lib/empresa";
 import type { Orcamento, OrcamentoItem } from "@/lib/orcamentos";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 import { assertApontamentoValid } from "@/lib/apontamento-validation";
-import { database, activeUserId, CACHE_CLIENTES, CACHE_APONTAMENTOS, CACHE_APONTAMENTO_PECAS, CACHE_VALORES, CACHE_AGENDAMENTOS, CACHE_PECAS, CACHE_RELATORIOS, CACHE_EMPRESA, CACHE_ORCAMENTOS } from "./offline.storage";
+import { CACHE_CLIENTES, CACHE_APONTAMENTOS, CACHE_APONTAMENTO_PECAS, CACHE_VALORES, CACHE_AGENDAMENTOS, CACHE_PECAS, CACHE_RELATORIOS, CACHE_EMPRESA, CACHE_ORCAMENTOS } from "./offline.storage";
 import { readCached, writeCached } from "./offline.cache";
 import { enqueue, requireUserId } from "./offline.queue";
+import { comFila } from "./offline.escrita";
 import { isOffline, isNetworkError, timeoutSignal } from "./offline.utils";
 type ClienteWrite = Omit<Cliente, "created_at" | "updated_at" | "user_id"> &
   Partial<Pick<Cliente, "created_at" | "updated_at" | "user_id">>;
 
-export async function saveClienteOffline(payload: ClienteWrite) {
+async function saveClienteDireto(payload: ClienteWrite) {
   const userId = await requireUserId();
   payload = { ...payload, nome: payload.nome.toUpperCase(), user_id: userId };
   const now = new Date().toISOString();
@@ -52,7 +53,7 @@ type ApontamentoWrite = Omit<
 > &
   Partial<Pick<ApontamentoComCliente, "created_at" | "updated_at" | "user_id">>;
 
-export async function saveApontamentoOffline(payload: ApontamentoWrite) {
+async function saveApontamentoDireto(payload: ApontamentoWrite) {
   assertApontamentoValid(payload);
   const userId = await requireUserId();
   payload = { ...payload, alertas_confirmados: payload.alertas_confirmados ?? [], user_id: userId };
@@ -104,7 +105,7 @@ export async function saveApontamentoOffline(payload: ApontamentoWrite) {
 
 type ApontamentoPecaWrite = Omit<ApontamentoPeca, "created_at" | "updated_at" | "user_id">;
 
-export async function saveApontamentoPecasOffline(
+async function saveApontamentoPecasDireto(
   apontamentoId: string,
   items: ApontamentoPecaWrite[],
 ) {
@@ -153,24 +154,11 @@ export async function saveApontamentoPecasOffline(
   }
 
   const nextIds = new Set(items.map((item) => item.id));
-  for (const oldItem of previous) {
-    if (!nextIds.has(oldItem.id))
-      await enqueue({
-        entity: "apontamento_pecas",
-        action: "delete",
-        recordId: oldItem.id,
-        userId,
-      });
-  }
-  for (const item of payloads) {
-    await enqueue({
-      entity: "apontamento_pecas",
-      action: "upsert",
-      recordId: item.id ?? crypto.randomUUID(),
-      payload: item,
-      userId,
-    });
-  }
+  const operacoes = [
+    ...previous.filter((item) => !nextIds.has(item.id)).map((item) => ({ entity: "apontamento_pecas" as const, action: "delete" as const, recordId: item.id, userId })),
+    ...payloads.map((item) => ({ entity: "apontamento_pecas" as const, action: "upsert" as const, recordId: item.id ?? crypto.randomUUID(), payload: item, userId })),
+  ];
+  if (operacoes.length > 0) await enqueue(operacoes);
   await writeCached(CACHE_APONTAMENTO_PECAS, nextCache);
   return { records, queued: true };
 }
@@ -178,7 +166,7 @@ export async function saveApontamentoPecasOffline(
 type ValorWrite = Omit<ValorVigencia, "created_at" | "updated_at" | "user_id"> &
   Partial<Pick<ValorVigencia, "created_at" | "updated_at" | "user_id">>;
 
-export async function saveValorOffline(payload: ValorWrite) {
+async function saveValorDireto(payload: ValorWrite) {
   const userId = await requireUserId();
   payload = { ...payload, user_id: userId };
   const now = new Date().toISOString();
@@ -223,7 +211,7 @@ type AgendamentoWrite = Omit<
 > &
   Partial<Pick<AgendamentoComCliente, "created_at" | "updated_at" | "user_id">>;
 
-export async function saveAgendamentoOffline(payload: AgendamentoWrite) {
+async function saveAgendamentoDireto(payload: AgendamentoWrite) {
   const userId = await requireUserId();
   const dbPayload: TablesInsert<"agendamentos"> = { ...payload, user_id: userId };
   const now = new Date().toISOString();
@@ -268,7 +256,7 @@ export async function saveAgendamentoOffline(payload: AgendamentoWrite) {
   return { record, queued: true };
 }
 
-export async function deleteAgendamentoOffline(id: string) {
+async function deleteAgendamentoDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<AgendamentoComCliente[]>(CACHE_AGENDAMENTOS)) ?? [];
   if (!isOffline()) {
@@ -303,7 +291,7 @@ export async function deleteAgendamentoOffline(id: string) {
 type PecaWrite = Omit<Peca, "created_at" | "updated_at" | "user_id"> &
   Partial<Pick<Peca, "created_at" | "updated_at" | "user_id">>;
 
-export async function savePecaOffline(payload: PecaWrite) {
+async function savePecaDireto(payload: PecaWrite) {
   const userId = await requireUserId();
   const dbPayload: TablesInsert<"pecas"> = { ...payload, user_id: userId };
   const now = new Date().toISOString();
@@ -341,7 +329,7 @@ export async function savePecaOffline(payload: PecaWrite) {
   return { record, queued: true };
 }
 
-export async function deletePecaOffline(id: string) {
+async function deletePecaDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<Peca[]>(CACHE_PECAS)) ?? [];
   if (!isOffline()) {
@@ -375,7 +363,7 @@ export async function deletePecaOffline(id: string) {
 type EmpresaWrite = Omit<DadosEmpresa, "created_at" | "updated_at" | "user_id"> &
   Partial<Pick<DadosEmpresa, "created_at" | "updated_at" | "user_id">>;
 
-export async function saveEmpresaOffline(payload: EmpresaWrite) {
+async function saveEmpresaDireto(payload: EmpresaWrite) {
   const userId = await requireUserId();
   const dbPayload: TablesInsert<"dados_empresa"> = { ...payload, user_id: userId };
   const now = new Date().toISOString();
@@ -439,7 +427,7 @@ function orcamentoPayload(payload: OrcamentoWrite, userId: string): TablesInsert
   };
 }
 
-export async function saveOrcamentoOffline(payload: OrcamentoWrite) {
+async function saveOrcamentoDireto(payload: OrcamentoWrite) {
   const userId = await requireUserId();
   const now = new Date().toISOString();
   const dbPayload = orcamentoPayload(payload, userId);
@@ -473,12 +461,6 @@ export async function saveOrcamentoOffline(payload: OrcamentoWrite) {
         .upsert(dbPayload, { onConflict: "id" })
         .abortSignal(timeoutSignal());
       if (parent.error) throw parent.error;
-      const removed = await supabase
-        .from("orcamento_itens")
-        .delete()
-        .eq("orcamento_id", payload.id)
-        .abortSignal(timeoutSignal());
-      if (removed.error) throw removed.error;
       if (itemPayloads.length > 0) {
         const inserted = await supabase
           .from("orcamento_itens")
@@ -486,6 +468,11 @@ export async function saveOrcamentoOffline(payload: OrcamentoWrite) {
           .abortSignal(timeoutSignal());
         if (inserted.error) throw inserted.error;
       }
+      // Removed only after the new items are safe, so a failure never leaves the quote without items.
+      let sobras = supabase.from("orcamento_itens").delete().eq("orcamento_id", payload.id);
+      if (itemPayloads.length > 0) sobras = sobras.not("id", "in", `(${itemPayloads.map((item) => item.id).join(",")})`);
+      const removed = await sobras.abortSignal(timeoutSignal());
+      if (removed.error) throw removed.error;
       await writeCached(CACHE_ORCAMENTOS, nextCache);
       return { record, queued: false };
     } catch (error) {
@@ -494,30 +481,16 @@ export async function saveOrcamentoOffline(payload: OrcamentoWrite) {
   }
   const previous = cached.find((item) => item.id === record.id);
   const nextItemIds = new Set(itemPayloads.map((item) => item.id));
-  for (const oldItem of previous?.itens ?? []) {
-    if (!nextItemIds.has(oldItem.id))
-      await enqueue({ entity: "orcamento_itens", action: "delete", recordId: oldItem.id, userId });
-  }
-  await enqueue({
-    entity: "orcamentos",
-    action: "upsert",
-    recordId: record.id,
-    payload: dbPayload,
-    userId,
-  });
-  for (const item of itemPayloads)
-    await enqueue({
-      entity: "orcamento_itens",
-      action: "upsert",
-      recordId: item.id ?? crypto.randomUUID(),
-      payload: item,
-      userId,
-    });
+  await enqueue([
+    ...(previous?.itens ?? []).filter((item) => !nextItemIds.has(item.id)).map((item) => ({ entity: "orcamento_itens" as const, action: "delete" as const, recordId: item.id, userId })),
+    { entity: "orcamentos", action: "upsert", recordId: record.id, payload: dbPayload, userId },
+    ...itemPayloads.map((item) => ({ entity: "orcamento_itens" as const, action: "upsert" as const, recordId: item.id ?? crypto.randomUUID(), payload: item, userId })),
+  ]);
   await writeCached(CACHE_ORCAMENTOS, nextCache);
   return { record, queued: true };
 }
 
-export async function deleteOrcamentoOffline(id: string) {
+async function deleteOrcamentoDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<Orcamento[]>(CACHE_ORCAMENTOS)) ?? [];
   if (!isOffline()) {
@@ -625,7 +598,7 @@ function relatorioPayload(
   };
 }
 
-export async function saveRelatorioOffline(payload: RelatorioWrite) {
+async function saveRelatorioDireto(payload: RelatorioWrite) {
   const userId = await requireUserId();
   const dbPayload = relatorioPayload(payload, userId);
   const now = new Date().toISOString();
@@ -682,7 +655,7 @@ export async function saveRelatorioOffline(payload: RelatorioWrite) {
   return { record, queued: true };
 }
 
-export async function deleteRelatorioOffline(id: string) {
+async function deleteRelatorioDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<RelatorioSalvo[]>(CACHE_RELATORIOS)) ?? [];
   if (!isOffline()) {
@@ -713,7 +686,7 @@ export async function deleteRelatorioOffline(id: string) {
   return { queued: true };
 }
 
-export async function deleteApontamentoOffline(id: string) {
+async function deleteApontamentoDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<ApontamentoComCliente[]>(CACHE_APONTAMENTOS)) ?? [];
   const cachedParts = (await readCached<ApontamentoPeca[]>(CACHE_APONTAMENTO_PECAS)) ?? [];
@@ -741,20 +714,8 @@ export async function deleteApontamentoOffline(id: string) {
       if (!isNetworkError(error)) throw error;
     }
   }
-  if (typeof indexedDB !== "undefined") {
-    const db = await database();
-    const queued = await db.getAll("queue");
-    for (const item of queued) {
-      if (
-        item.entity === "apontamento_pecas" &&
-        item.payload?.["apontamento_id"] === id &&
-        item.queueId != null
-      ) {
-        await db.delete("queue", item.queueId);
-      }
-    }
-  }
-  await enqueue({ entity: "apontamentos", action: "delete", recordId: id, userId });
+  await enqueue({ entity: "apontamentos", action: "delete", recordId: id, userId },
+    (item) => item.userId === userId && item.entity === "apontamento_pecas" && item.payload?.["apontamento_id"] === id);
   await writeCached(
     CACHE_APONTAMENTOS,
     cached.filter((item) => item.id !== id),
@@ -765,3 +726,22 @@ export async function deleteApontamentoOffline(id: string) {
   );
   return { queued: true };
 }
+
+// Public operations: serialized with the sync and clearing any older queued change of the same record.
+const porId = (payload: { id: string }) => payload.id;
+const soId = (id: string) => id;
+export const saveClienteOffline = comFila("clientes", porId, saveClienteDireto);
+export const saveApontamentoOffline = comFila("apontamentos", porId, saveApontamentoDireto);
+export const saveApontamentoPecasOffline = comFila("apontamento_pecas", (apontamentoId: string, _pecas: ApontamentoPecaWrite[]) => apontamentoId, saveApontamentoPecasDireto,
+  (item, apontamentoId, pecas) => item.entity === "apontamento_pecas" && (item.payload?.["apontamento_id"] === apontamentoId || pecas.some((peca) => peca.id === item.recordId)));
+export const saveValorOffline = comFila("valores_vigencia", porId, saveValorDireto);
+export const saveAgendamentoOffline = comFila("agendamentos", porId, saveAgendamentoDireto);
+export const deleteAgendamentoOffline = comFila("agendamentos", soId, deleteAgendamentoDireto);
+export const savePecaOffline = comFila("pecas", porId, savePecaDireto);
+export const deletePecaOffline = comFila("pecas", soId, deletePecaDireto);
+export const saveEmpresaOffline = comFila("dados_empresa", porId, saveEmpresaDireto);
+export const saveOrcamentoOffline = comFila("orcamentos", porId, saveOrcamentoDireto, (item, payload) => item.entity === "orcamento_itens" && (item.payload?.["orcamento_id"] === payload.id || payload.itens.some((linha) => linha.id === item.recordId)));
+export const deleteOrcamentoOffline = comFila("orcamentos", soId, deleteOrcamentoDireto, (item, id) => item.entity === "orcamento_itens" && item.payload?.["orcamento_id"] === id);
+export const saveRelatorioOffline = comFila("relatorios_salvos", porId, saveRelatorioDireto);
+export const deleteRelatorioOffline = comFila("relatorios_salvos", soId, deleteRelatorioDireto);
+export const deleteApontamentoOffline = comFila("apontamentos", soId, deleteApontamentoDireto, (item, id) => item.entity === "apontamento_pecas" && item.payload?.["apontamento_id"] === id);

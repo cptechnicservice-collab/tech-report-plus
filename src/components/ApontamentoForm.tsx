@@ -357,8 +357,10 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     };
   }, [form, apontamento?.km_inicial, apontamento?.km_final]);
 
+  // One id for the whole form: saving again after a failure updates the same entry instead of creating another.
+  const novoId = useRef(crypto.randomUUID());
   const conflitos = useMemo(() => {
-    const id = apontamento?.id ?? "novo";
+    const id = apontamento?.id ?? novoId.current;
     const cliente = clientes.find(c => c.id === form.cliente_id) ?? null;
     return conflitosNaoConfirmados(detectarSobreposicoes([
       ...apontamentos.filter(a => a.id !== id),
@@ -378,7 +380,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
     mutationFn: async () => {
       assertApontamentoValid(payload);
       if (payload.diaria_moeda === "USD" && payload.diaria_valor_usd != null) lembrarValorDiariaUsd(form.diaria_valor_usd);
-      const id = apontamento?.id ?? crypto.randomUUID();
+      const id = apontamento?.id ?? novoId.current;
       const saved = await saveApontamentoOffline({
         ...payload,
         alertas_confirmados: form.alertas_confirmados,
@@ -491,7 +493,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
 
       {conflitos.length > 0 ? <div role="status" className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
         <p className="font-medium">Horário sobreposto — confira, mas você pode salvar.</p>
-        {conflitos.map(c => { const outro = c.a.apontamentoId === (apontamento?.id ?? "novo") ? c.b : c.a; return <div key={c.assinatura} className="mt-2">
+        {conflitos.map(c => { const outro = c.a.apontamentoId === (apontamento?.id ?? novoId.current) ? c.b : c.a; return <div key={`${c.assinatura}:${outro.tipo}`} className="mt-2">
           <p>{outro.cliente} · {outro.data.split("-").reverse().join("/")} · {outro.tipo} {outro.horario} · {c.minutos} minutos</p>
           <Button type="button" variant="outline" size="sm" className="mt-1" onClick={() => setForm(f => ({ ...f, alertas_confirmados: confirmarAlerta(f.alertas_confirmados, c.assinatura) }))}>Está certo, manter</Button>
         </div>; })}

@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 export const CONTA = "10000000-0000-4000-8000-000000000001";
 export const OUTRA_CONTA = "10000000-0000-4000-8000-000000000002";
 const ler = (caminho: string) => readFileSync(new URL(caminho, import.meta.url), "utf8");
-type Filtro = { coluna: string; valores: unknown[] };
+type Filtro = { coluna: string; valores: unknown[]; negar?: boolean };
 type Linha = Record<string, unknown>;
 
 export async function criarBanco() {
@@ -46,7 +46,7 @@ export function clienteFalso(banco: () => PGlite) {
   };
   const from = (tabela: string) => {
     const filtros: Filtro[] = []; const ordens: string[] = [];
-    let colunas = "*"; let limite = ""; let unico = false; let apagar = false;
+    let colunas = "*"; let limite = ""; let unico: "" | "um" | "talvez" = ""; let apagar = false; let mudancas: Linha | null = null; let chave = "id";
     let inserir: { linhas: Linha[]; ignorar: boolean } | null = null;
     const rodar = async () => {
       if (inserir) {
@@ -54,13 +54,18 @@ export function clienteFalso(banco: () => PGlite) {
         const campos = [...new Set(linhas.flatMap((linha) => Object.keys(linha)))];
         const lista = campos.map(nome).join(",");
         const conflito = ignorar ? "NOTHING" : `UPDATE SET ${campos.map((campo) => `${nome(campo)}=excluded.${nome(campo)}`).join(",")}`;
-        return executar(`INSERT INTO public.${tabela}(${lista}) SELECT ${lista} FROM jsonb_populate_recordset(null::public.${tabela}, $1::jsonb) ON CONFLICT(id) DO ${conflito} RETURNING '{}'::jsonb l`, [JSON.stringify(linhas)]);
+        return executar(`INSERT INTO public.${tabela}(${lista}) SELECT ${lista} FROM jsonb_populate_recordset(null::public.${tabela}, $1::jsonb) ON CONFLICT(${chave}) DO ${conflito} RETURNING '{}'::jsonb l`, [JSON.stringify(linhas)]);
       }
-      const onde = filtros.map((filtro, i) => `r.${nome(filtro.coluna)}::text = ANY($${i + 1}::text[])`).join(" AND ") || "true";
+      const onde = filtros.map((filtro, i) => `${filtro.negar ? "NOT " : ""}r.${nome(filtro.coluna)}${filtro.coluna.endsWith("_at") ? " = ANY" : "::text = ANY"}($${i + 1}::${filtro.coluna.endsWith("_at") ? "timestamptz" : "text"}[])`).join(" AND ") || "true";
       const params = filtros.map((filtro) => filtro.valores.map(String));
       if (apagar) return executar(`DELETE FROM public.${tabela} r WHERE ${onde} RETURNING '{}'::jsonb l`, params);
+      if (mudancas) {
+        const campos = Object.keys(mudancas).filter((campo) => mudancas![campo] !== undefined);
+        return executar(`UPDATE public.${tabela} r SET ${campos.map((campo) => `${nome(campo)}=n.${nome(campo)}`).join(",")} FROM jsonb_populate_record(null::public.${tabela}, $${params.length + 1}::jsonb) n WHERE ${onde} RETURNING '{}'::jsonb l`, [...params, JSON.stringify(mudancas)]);
+      }
       const resposta = await executar(`SELECT ${colunas.split(",").map(coluna).join("||")} l FROM public.${tabela} r WHERE ${onde} ${ordens.length ? `ORDER BY ${ordens.join(",")}` : ""} ${limite}`, params);
       if (!unico || resposta.error) return resposta;
+      if (unico === "talvez" && resposta.data?.length === 0) return { data: null, error: null };
       return resposta.data?.length === 1 ? { data: resposta.data[0], error: null } : { data: null, error: { code: "PGRST116", message: "Registro não encontrado" } };
     };
     const consulta = {
@@ -69,9 +74,13 @@ export function clienteFalso(banco: () => PGlite) {
       in: (campo: string, valores: unknown[]) => { filtros.push({ coluna: campo, valores }); return consulta; },
       order: (campo: string, opcoes?: { ascending?: boolean }) => { ordens.push(`r.${nome(campo)} ${opcoes?.ascending === false ? "DESC" : "ASC"}`); return consulta; },
       range: (de: number, ate: number) => { limite = `LIMIT ${ate - de + 1} OFFSET ${de}`; return consulta; },
-      single: () => { unico = true; return consulta; },
+      single: () => { unico = "um"; return consulta; },
+      maybeSingle: () => { unico = "talvez"; return consulta; },
+      limit: (quantos: number) => { limite = `LIMIT ${quantos}`; return consulta; },
+      not: (campo: string, _operador: "in", lista: string) => { filtros.push({ coluna: campo, valores: lista.slice(1, -1).split(","), negar: true }); return consulta; },
+      update: (linha: Linha) => { mudancas = linha; return consulta; },
       delete: () => { apagar = true; return consulta; },
-      upsert: (linhas: Linha | Linha[], opcoes?: { ignoreDuplicates?: boolean }) => { inserir = { linhas: Array.isArray(linhas) ? linhas : [linhas], ignorar: opcoes?.ignoreDuplicates === true }; return consulta; },
+      upsert: (linhas: Linha | Linha[], opcoes?: { ignoreDuplicates?: boolean; onConflict?: string }) => { chave = opcoes?.onConflict ?? "id"; inserir = { linhas: Array.isArray(linhas) ? linhas : [linhas], ignorar: opcoes?.ignoreDuplicates === true }; return consulta; },
       abortSignal: () => consulta,
       then: (ok: (valor: unknown) => unknown, falha?: (erro: unknown) => unknown) => rodar().then(ok, falha),
     };

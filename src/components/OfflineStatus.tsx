@@ -187,7 +187,9 @@ export function OfflineStatus() {
     await discardQueueItem(discarding.queueId);
     setDiscarding(null);
     await refresh();
-    toast.success("Operação descartada");
+    // Shows the server version again in place of the discarded one.
+    void queryClient.invalidateQueries();
+    toast.success(discarding.conflito ? "Ficou a versão mais recente" : "Operação descartada");
   };
 
   const viewRecord = async (item: QueueItem) => {
@@ -307,7 +309,7 @@ export function OfflineStatus() {
                             </Badge>
                             {needsAttention ? (
                               <span className="text-xs font-semibold text-destructive">
-                                Precisa de atenção
+                                {item.conflito ? "Escolha a versão" : "Precisa de atenção"}
                               </span>
                             ) : null}
                           </div>
@@ -322,12 +324,18 @@ export function OfflineStatus() {
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.attempts ?? 0} tentativa{(item.attempts ?? 0) === 1 ? "" : "s"}
                       </p>
+                      {item.conflito ? (
+                        <p className="mt-2 text-sm">
+                          Alteração deste aparelho: {new Date(item.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.{" "}
+                          {item.conflito.tipo === "excluido" ? "Excluído" : "Versão mais recente"}: {new Date(item.conflito.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.
+                        </p>
+                      ) : null}
                       {item.lastError ? (
                         <p className="mt-2 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
                           {item.lastError}
                         </p>
                       ) : null}
-                      <div className="mt-3 grid grid-cols-3 gap-1">
+                      <div className={item.conflito ? "mt-3 grid gap-2" : "mt-3 grid grid-cols-3 gap-1"}>
                         <Button
                           type="button"
                           variant="outline"
@@ -336,7 +344,7 @@ export function OfflineStatus() {
                           onClick={() => void retry(item)}
                         >
                           <RefreshCw className="mr-1 h-3.5 w-3.5" />
-                          Tentar
+                          {item.conflito ? "Usar a deste aparelho" : "Tentar"}
                         </Button>
                         <Button
                           type="button"
@@ -355,7 +363,7 @@ export function OfflineStatus() {
                           onClick={() => setDiscarding(item)}
                         >
                           <Trash2 className="mr-1 h-3.5 w-3.5" />
-                          Descartar
+                          {item.conflito ? (item.conflito.tipo === "excluido" ? "Manter excluído" : "Manter a mais recente") : "Descartar"}
                         </Button>
                       </div>
                     </div>
@@ -382,8 +390,7 @@ export function OfflineStatus() {
           <AlertDialogHeader>
             <AlertDialogTitle>Descartar esta operação?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta alteração offline não será enviada. O registro salvo no aparelho não será
-              apagado.
+              {discarding?.conflito ? "A alteração deste aparelho será descartada e vale a versão mais recente." : "Esta alteração offline não será enviada. O registro salvo no aparelho não será apagado."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
