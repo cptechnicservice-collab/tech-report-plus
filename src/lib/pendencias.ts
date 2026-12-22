@@ -13,10 +13,16 @@ export type Pendencia = {
   relatorioId: string | null;
 };
 
-/** "HOMAG INDUSTRIA E COMERCIO…" reads better as "HOMAG" in a one-line summary. */
+const GENERICA = /^(ind[uú]stria|industrial|ind\.?|com[eé]rcio|com\.?|ltda\.?|s\/?a\.?|eireli|me|epp|cia\.?|e|de|do|da|&|-)$/i;
+const ABERTURA = /^(ind[uú]stria|ind\.?|com[eé]rcio|com\.?|e|de|do|da|&|-|mov\.?|m[oó]veis)$/i;
+/** "HOMAG INDUSTRIA E COMERCIO…" → "HOMAG"; "IND DE MOV CANCAO LTDA" → "CANCAO". */
 export function nomeCurto(nome: string) {
-  const palavras = nome.trim().split(/\s+/);
-  const corte = palavras.findIndex((palavra, indice) => indice > 0 && /^(ind[uú]stria|industrial|ind\.?|com[eé]rcio|com\.?|ltda\.?|s\/?a\.?|eireli|me|epp|e|de|do|da)$/i.test(palavra));
+  let palavras = nome.trim().split(/\s+/);
+  if (/^ind([uú]stria)?\.?$/i.test(palavras[0] ?? "")) {
+    const inicio = palavras.findIndex((palavra) => !ABERTURA.test(palavra));
+    if (inicio > 0 && !GENERICA.test(palavras[inicio]!)) palavras = palavras.slice(inicio);
+  }
+  const corte = palavras.findIndex((palavra, indice) => indice > 0 && GENERICA.test(palavra));
   return (corte > 0 ? palavras.slice(0, corte) : palavras).join(" ");
 }
 

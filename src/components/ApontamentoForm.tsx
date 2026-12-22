@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { BarChart3, Briefcase, Calendar, Car, Check, ChevronRight, Coffee, Copy, Gauge, Package, Plus, Receipt, Settings, StickyNote, Wrench, type LucideIcon } from "lucide-react";
+import { Calendar, Car, Check, ChevronRight, Coffee, Copy, Gauge, Package, Receipt, StickyNote, Wrench, type LucideIcon } from "lucide-react";
 import { formatDuracao } from "@/lib/duracao-format";
 import { toast } from "sonner";
 
@@ -25,7 +25,6 @@ import { FloatingInput, FloatingTextarea } from "@/components/FloatingField";
 import { PartPicker, type SelectedPart } from "@/components/PartPicker";
 import { TimeWheelField } from "@/components/TimeWheelField";
 import { ParecidoSheet, type ParecidoOpcoes } from "@/components/ParecidoSheet";
-import { Progress } from "@/components/ui/progress";
 import {
   calcularTotais,
   diffMinutes,
@@ -38,7 +37,7 @@ import {
   validarApontamento,
   type Apontamento,
 } from "@/lib/apontamentos";
-import { calcularValoresPeriodo, formatCurrency, valorDiariaUsdInicial, valorVigente } from "@/lib/financeiro";
+import { calcularValoresPeriodo, formatCurrency, formatUsd, valorDiariaUsdInicial, valorVigente } from "@/lib/financeiro";
 import { fetchPecas } from "@/lib/pecas";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 import { deleteApontamentoOffline, saveAgendamentoOffline, saveApontamentoOffline, saveApontamentoPecasOffline } from "@/lib/offline";
@@ -52,6 +51,7 @@ import { selecionarDiaria, selecionarRefeicao, type DiariaTipo } from "@/lib/ref
 
 import { detectarSobreposicoes, conflitosNaoConfirmados } from "@/lib/sobreposicao";
 import { confirmarAlerta } from "@/lib/alertas";
+import { barraDoDia, semanaDe, usdDoApontamento } from "@/lib/apontamento-resumo";
 
 type FormState = {
   alertas_confirmados: string[];
@@ -160,48 +160,11 @@ function IconCircle({ icon: Icon, tone = "muted" }: { icon: LucideIcon; tone?: "
   );
 }
 
-function TimeRow({
-  id,
-  icon: Icon,
-  title,
-  addLabel,
-  hasValue,
-  onClear,
-  children,
-}: {
-  id: string;
-  icon: LucideIcon;
-  title: string;
-  addLabel?: string;
-  hasValue: boolean;
-  onClear?: () => void;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(hasValue || !addLabel);
-  useEffect(() => { if (hasValue) setOpen(true); }, [hasValue]);
+function CartaoHorario({ id, icon: Icon, title, minutos, viagem = false, children }: { id: string; icon: LucideIcon; title: string; minutos: number; viagem?: boolean; children: ReactNode }) {
   return (
-    <div id={id} className="px-4 py-3.5">
-      <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-2">
-        <div className="min-h-12 pt-6">
-          <div className="flex items-center gap-2">
-            <Icon className="h-5 w-5 shrink-0 text-foreground" />
-            <span className="text-sm font-bold leading-tight">{title}</span>
-          </div>
-          {hasValue && addLabel ? <div className="mt-1.5"><FilledBadge /></div> : null}
-          {open && addLabel && onClear ? (
-            <button type="button" className="mt-1 min-h-9 text-xs text-muted-foreground" onClick={() => { onClear(); setOpen(false); }}>
-              {hasValue ? "Limpar" : "Fechar"}
-            </button>
-          ) : null}
-        </div>
-        <div className="min-w-0">
-          {open ? children : (
-            <button type="button" onClick={() => setOpen(true)} className="press flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-primary/50 bg-tint px-2 text-sm font-semibold text-primary">
-              <Plus className="h-4 w-4 shrink-0" /> <span className="truncate">{addLabel}</span>
-            </button>
-          )}
-        </div>
-      </div>
+    <div id={id} className="ios-group min-w-0 p-3">
+      <p className="flex items-center gap-2 text-sm font-semibold"><Icon className={`h-[1.1rem] w-[1.1rem] shrink-0 ${viagem ? "text-warning" : "text-primary"}`} /><span className="min-w-0 flex-1 truncate">{title}</span>{minutos > 0 ? <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{formatDuracao(minutos).replace(/ (\d+)min$/, "$1")}</span> : null}</p>
+      <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5">{children}</div>
     </div>
   );
 }
@@ -216,14 +179,18 @@ function SectionTitle({ title, filled, hint, icon }: { title: string; filled?: b
   );
 }
 
-function ResumoCalculado({ trabalho, viagem }: { trabalho: number; viagem: number }) {
+function ResumoDoDia({ horarios, trabalho, viagem, valor, usd }: { horarios: Parameters<typeof barraDoDia>[0]; trabalho: number; viagem: number; valor: number; usd: number }) {
+  const barra = barraDoDia(horarios);
+  const curta = (minutos: number) => formatDuracao(minutos).replace(/ (\d+)min$/, "$1");
   return (
-    <section className="rounded-[1.125rem] bg-tint p-4">
-      <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><BarChart3 className="h-4 w-4 text-primary" /> Resumo calculado</p>
-      <div className="mt-2 grid grid-cols-2 divide-x divide-primary/15">
-        <div><p className="text-2xl font-bold tabular-nums">{formatDuracao(trabalho)}</p><p className="text-sm text-muted-foreground">trabalho</p></div>
-        <div className="pl-4"><p className="text-2xl font-bold tabular-nums">{formatDuracao(viagem)}</p><p className="text-sm text-muted-foreground">viagem</p></div>
+    <section className="ios-group p-4" aria-label="Resumo do dia">
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="text-[0.8rem] text-muted-foreground">Trabalho</p><p className="font-display text-2xl font-bold tabular-nums">{curta(trabalho)}</p></div>
+        <div><p className="text-[0.8rem] text-muted-foreground">Viagem</p><p className="font-display text-2xl font-bold tabular-nums text-warning">{curta(viagem)}</p></div>
+        <div className="min-w-0 text-right"><p className="text-[0.8rem] text-muted-foreground">Valor do dia</p><p className="font-display whitespace-nowrap text-lg font-bold leading-8 tabular-nums">{formatCurrency(valor)}</p>{usd > 0 ? <p className="text-xs font-semibold text-success tabular-nums">+ {formatUsd(usd)}</p> : null}</div>
       </div>
+      <div aria-hidden className="relative mt-3 h-6 overflow-hidden rounded-lg bg-muted">{barra?.segmentos.map((item, indice) => <span key={indice} className={`absolute inset-y-0 rounded-md ${item.tipo === "trabalho" ? "bg-primary" : "bg-warning"}`} style={{ left: `${((item.de - barra.inicio) / (barra.fim - barra.inicio)) * 100}%`, width: `${((item.ate - item.de) / (barra.fim - barra.inicio)) * 100}%` }} />)}</div>
+      {barra ? <div aria-hidden className="mt-1.5 flex justify-between text-xs text-muted-foreground tabular-nums">{barra.marcas.map((marca, indice) => <span key={indice}>{marca}</span>)}</div> : <p className="mt-1.5 text-xs text-muted-foreground">Preencha os horários para ver o dia.</p>}
     </section>
   );
 }
@@ -498,11 +465,29 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
   };
 
   const despesasPreenchidas = form.diaria_tipo !== "nenhuma" || Boolean(form.pedagio || form.outras_despesas || form.outras_despesas_descricao);
-  const footerClass = "sticky z-30 -mx-4 space-y-2 bg-background/95 px-4 pb-3 pt-3 backdrop-blur bottom-[var(--bottom-nav-clearance)]";
+  const usd = usdDoApontamento(payload);
+  const valorDoDia = financeiro.totalGeral + totalPecas;
+  const diasComApontamento = new Set(apontamentos.map((item) => item.data));
+  const footerClass = "rodape-formulario sticky bottom-0 z-30 -mx-4 space-y-2 border-t border-border bg-card px-4 pt-3";
 
   return (
     <div className="space-y-5">
-      <div className="space-y-2"><p className="text-xs font-medium text-muted-foreground">Etapa {step} de 2 · {step === 1 ? "Atendimento" : "Complementos"}</p><div className="grid grid-cols-2 gap-2"><Progress value={100} className="h-1.5 rounded-full bg-border" /><Progress value={step === 2 ? 100 : 0} className="h-1.5 rounded-full bg-border" /></div></div>
+      {step === 1 ? <div className="-mx-4 -mt-[1.1rem] bg-header px-4 pb-4 text-header-foreground">
+        <label className="press relative inline-flex min-h-11 items-center gap-2 text-sm font-semibold">
+          <Calendar className="h-4 w-4 text-header-muted" />{dataChipLabel(form.data)}<span className="font-normal text-header-muted">· escolher outra data</span>
+          <input aria-label="Data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+        </label>
+        <div className="mt-1 grid grid-cols-7 gap-1.5" role="group" aria-label="Dias da semana">
+          {semanaDe(form.data).map((dia) => {
+            const data = new Date(`${dia}T12:00:00`);
+            const escolhido = dia === form.data;
+            return <button key={dia} type="button" aria-pressed={escolhido} aria-label={`${data.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}${diasComApontamento.has(dia) ? ", já tem apontamento" : ""}`} onClick={() => set("data", dia)} className={`flex min-h-[3.4rem] flex-col items-center justify-center rounded-xl ${escolhido ? "bg-header-foreground text-header" : "bg-header-foreground/15"}`}>
+              <span className="text-xs">{data.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</span><span className="font-display text-lg font-bold leading-tight">{data.getDate()}</span><span className={`mt-0.5 size-1 rounded-full ${diasComApontamento.has(dia) ? (escolhido ? "bg-success" : "bg-header-ok") : "bg-transparent"}`} />
+            </button>;
+          })}
+        </div>
+      </div> : null}
+      {step === 1 ? <ResumoDoDia horarios={payload} trabalho={totais.trabalho} viagem={totais.viagem} valor={valorDoDia} usd={usd} /> : null}
 
       {conflitos.length > 0 ? <div role="status" className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
         <p className="font-medium">Horário sobreposto — confira, mas você pode salvar.</p>
@@ -514,19 +499,11 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
       {step === 1 ? (
         <>
           <section id="sec-cliente" className="space-y-3">
-            <label className="press relative inline-flex min-h-11 items-center gap-2 rounded-full bg-chip px-4 text-sm font-semibold">
-              <Calendar className="h-4 w-4 text-primary" />
-              {dataChipLabel(form.data)}
-              <input aria-label="Data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-            </label>
             <ClienteSelect variant="card" clientes={clientes} value={form.cliente_id} onChange={(id) => {
               if (id !== form.cliente_id) escolhaManual.current = undefined;
               setForm((prev) => ({ ...prev, cliente_id: id, usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, temTabela(id), escolhaManual.current) }));
             }} recentIds={recentIds} />
-            <div className="ios-group p-3">
-              <FloatingInput id="cliente-final" label="Cliente final (atendido para)" value={form.cliente_final} onChange={(event) => set("cliente_final", event.target.value)} />
-              <p className="mt-1 px-1 text-xs text-muted-foreground">Opcional · Ex.: Cliente no Panamá</p>
-            </div>
+            <FloatingInput id="cliente-final" label="Cliente final (opcional)" value={form.cliente_final} onChange={(event) => set("cliente_final", event.target.value)} />
             {temTabelaCliente ? <div className="ios-group flex items-center justify-between gap-3 p-4"><Label htmlFor="usar-valores-cliente" className="leading-5"><span className="block">Valores especiais deste cliente</span>{tabelaEspecial ? <span className="block text-xs font-normal text-muted-foreground">Ex.: {formatCurrency(tabelaEspecial.valor_hora_trabalhada)}/h trabalho</span> : null}</Label><Switch id="usar-valores-cliente" checked={form.usar_valores_cliente ?? false} onCheckedChange={(checked) => { escolhaManual.current = checked; set("usar_valores_cliente", checked); }} /></div> : null}
             {editandoMaquina ? (
               <div className="ios-group p-3">
@@ -550,47 +527,29 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
             {errorFor("sec-cliente").map((e) => <Warning key={e.message}>{e.message}</Warning>)}
           </section>
 
-          <section className="ios-group divide-y divide-border">
-            <TimeRow id="sec-ida" icon={Car} title="Viagem ida" addLabel="Adicionar ida" hasValue={Boolean(form.viagem_ida_saida || form.viagem_ida_chegada)} onClear={() => setForm((prev) => ({ ...prev, viagem_ida_saida: "", viagem_ida_chegada: "" }))}>
-              <div className="grid grid-cols-2 gap-2.5">
-                <TimeWheelField label="Saída" value={form.viagem_ida_saida} onChange={(v) => set("viagem_ida_saida", v)} />
-                <TimeWheelField label="Chegada" value={form.viagem_ida_chegada} onChange={(v) => set("viagem_ida_chegada", v)} />
-              </div>
-              {errorFor("sec-ida").map((e) => <Warning key={e.message}>{e.message}</Warning>)}
-              {validacoes.viagemIdaDiaSeguinte ? <Warning>Termina no dia seguinte? Total: {formatMinutes(diffMinutes(payload.viagem_ida_saida, payload.viagem_ida_chegada))}</Warning> : null}
-            </TimeRow>
-            <TimeRow id="sec-trabalho" icon={Settings} title="Trabalho" hasValue={Boolean(form.trabalho_inicio && form.trabalho_fim)}>
-              <div className="grid grid-cols-2 gap-2.5">
-                <TimeWheelField label="Início" value={form.trabalho_inicio} onChange={(v) => set("trabalho_inicio", v)} />
-                <TimeWheelField label="Fim" value={form.trabalho_fim} onChange={(v) => set("trabalho_fim", v)} />
-              </div>
-              {errorFor("sec-trabalho").map((e) => <Warning key={e.message}>{e.message}</Warning>)}
-              {validacoes.trabalhoDiaSeguinte ? <Warning>Termina no dia seguinte? Total: {formatMinutes(totais.trabalho)}</Warning> : null}
-              {validacoes.jornadaLonga ? <Warning>Jornada acima de 16h. Confira os horários.</Warning> : null}
-            </TimeRow>
-            <TimeRow id="sec-intervalo" icon={Coffee} title="Intervalo" addLabel="Adicionar intervalo" hasValue={Boolean(form.intervalo_inicio || form.intervalo_fim)} onClear={() => setForm((prev) => ({ ...prev, intervalo_inicio: "", intervalo_fim: "" }))}>
-              <div className="grid grid-cols-2 gap-2.5">
-                <TimeWheelField label="Início" value={form.intervalo_inicio} onChange={(v) => set("intervalo_inicio", v)} />
-                <TimeWheelField label="Fim" value={form.intervalo_fim} onChange={(v) => set("intervalo_fim", v)} />
-              </div>
-              {errorFor("sec-intervalo").map((e) => <Warning key={e.message}>{e.message}</Warning>)}
-              {validacoes.intervaloInvalido ? <Warning>Intervalo fora da jornada ou maior que o trabalho. Não será descontado.</Warning> : null}
-            </TimeRow>
-            <TimeRow id="sec-volta" icon={Car} title="Viagem retorno" addLabel="Adicionar retorno" hasValue={Boolean(form.viagem_volta_saida || form.viagem_volta_chegada)} onClear={() => setForm((prev) => ({ ...prev, viagem_volta_saida: "", viagem_volta_chegada: "" }))}>
-              <div className="grid grid-cols-2 gap-2.5">
-                <TimeWheelField label="Saída" value={form.viagem_volta_saida} onChange={(v) => set("viagem_volta_saida", v)} />
-                <TimeWheelField label="Chegada" value={form.viagem_volta_chegada} onChange={(v) => set("viagem_volta_chegada", v)} />
-              </div>
-              {errorFor("sec-volta").map((e) => <Warning key={e.message}>{e.message}</Warning>)}
-              {validacoes.viagemVoltaDiaSeguinte ? <Warning>Termina no dia seguinte? Total: {formatMinutes(diffMinutes(payload.viagem_volta_saida, payload.viagem_volta_chegada))}</Warning> : null}
-            </TimeRow>
+          <section className="space-y-2.5">
+            <h2 className="px-1 text-sm font-semibold">Horários</h2>
+            <div className="grid grid-cols-2 gap-2.5">
+              {([
+                { id: "sec-ida", icon: Car, title: "Ida", viagem: true, de: "viagem_ida_saida", ate: "viagem_ida_chegada", rotulos: ["Saída da ida", "Chegada da ida"], minutos: diffMinutes(payload.viagem_ida_saida, payload.viagem_ida_chegada) },
+                { id: "sec-trabalho", icon: Wrench, title: "Trabalho", viagem: false, de: "trabalho_inicio", ate: "trabalho_fim", rotulos: ["Início do trabalho", "Fim do trabalho"], minutos: totais.trabalho },
+                { id: "sec-intervalo", icon: Coffee, title: "Intervalo", viagem: false, de: "intervalo_inicio", ate: "intervalo_fim", rotulos: ["Início do intervalo", "Fim do intervalo"], minutos: diffMinutes(payload.intervalo_inicio, payload.intervalo_fim) },
+                { id: "sec-volta", icon: Car, title: "Volta", viagem: true, de: "viagem_volta_saida", ate: "viagem_volta_chegada", rotulos: ["Saída da volta", "Chegada da volta"], minutos: diffMinutes(payload.viagem_volta_saida, payload.viagem_volta_chegada) },
+              ] as const).map(({ id, icon, title, viagem, de, ate, rotulos, minutos }) => <CartaoHorario key={id} id={id} icon={icon} title={title} viagem={viagem} minutos={minutos ?? 0}>
+                <TimeWheelField compact label={rotulos[0]} value={form[de]} onChange={(v) => set(de, v)} /><span aria-hidden className="text-muted-foreground">–</span><TimeWheelField compact label={rotulos[1]} value={form[ate]} onChange={(v) => set(ate, v)} />
+              </CartaoHorario>)}
+            </div>
+            {["sec-ida", "sec-trabalho", "sec-intervalo", "sec-volta"].flatMap(errorFor).map((e) => <Warning key={e.message}>{e.message}</Warning>)}
+            {validacoes.viagemIdaDiaSeguinte ? <Warning>A ida termina no dia seguinte? Total: {formatMinutes(diffMinutes(payload.viagem_ida_saida, payload.viagem_ida_chegada))}</Warning> : null}
+            {validacoes.trabalhoDiaSeguinte ? <Warning>O trabalho termina no dia seguinte? Total: {formatMinutes(totais.trabalho)}</Warning> : null}
+            {validacoes.jornadaLonga ? <Warning>Jornada acima de 16h. Confira os horários.</Warning> : null}
+            {validacoes.intervaloInvalido ? <Warning>Intervalo fora da jornada ou maior que o trabalho. Não será descontado.</Warning> : null}
+            {validacoes.viagemVoltaDiaSeguinte ? <Warning>A volta termina no dia seguinte? Total: {formatMinutes(diffMinutes(payload.viagem_volta_saida, payload.viagem_volta_chegada))}</Warning> : null}
           </section>
-
-          <ResumoCalculado trabalho={totais.trabalho} viagem={totais.viagem} />
 
           <div className={footerClass}>
             <Button type="button" className="h-14 w-full rounded-2xl text-base font-semibold" onClick={continuar}>
-              Continuar • KM e despesas <ChevronRight className="ml-1 h-5 w-5" />
+              Continuar <ChevronRight className="ml-1 h-5 w-5" />
             </Button>
           </div>
         </>
@@ -678,14 +637,9 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
             </div>
           </section>
 
-          <ResumoCalculado trabalho={totais.trabalho} viagem={totais.viagem} />
-          <div className="ios-group flex items-center gap-3 p-4">
-            <IconCircle icon={Briefcase} tone="primary" />
-            <div className="flex-1"><p className="text-xs text-muted-foreground">KM rodados</p><p className="text-lg font-bold tabular-nums">{totais.km} km</p></div>
-            <p className="text-right text-sm font-semibold tabular-nums">{formatCurrency(retornoKm)}<span className="block text-xs font-normal text-muted-foreground">Retorno KM</span></p>
-          </div>
+          <ResumoDoDia horarios={payload} trabalho={totais.trabalho} viagem={totais.viagem} valor={valorDoDia} usd={usd} />
+          {totais.km > 0 ? <p className="flex justify-between px-1 text-sm"><span className="text-muted-foreground">{totais.km} km rodados</span><span className="font-semibold tabular-nums">{formatCurrency(retornoKm)}</span></p> : null}
           <p className="text-xs text-muted-foreground">Tabela: {form.usar_valores_cliente && temTabelaCliente ? "Especial do cliente" : "Padrão"}</p>
-          <div className="flex items-center justify-between gap-3 text-sm font-semibold"><span>Total do apontamento</span><span className="tabular-nums text-primary">{formatCurrency(financeiro.totalGeral + totalPecas)}</span></div>
 
           {apontamento ? (
             <AlertDialog>
@@ -710,6 +664,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
           ) : null}
 
           <div className={footerClass}>
+            <div className="flex items-baseline justify-between gap-3"><span className="text-sm text-muted-foreground">Total do dia{usd > 0 ? <span className="block text-xs">US$ convertido no relatório</span> : null}</span><span className="text-right"><span className="font-display text-xl font-bold tabular-nums">{formatCurrency(valorDoDia)}</span>{usd > 0 ? <span className="block text-sm font-semibold text-success tabular-nums">+ {formatUsd(usd)}</span> : null}</span></div>
             {!validation.success ? <Warning>{validation.error.issues[0]?.message}</Warning> : null}
             {!podeSalvar && validation.success ? <p className="text-center text-xs text-muted-foreground">Confira o atendimento na etapa 1 e as quantidades das peças.</p> : null}
             <Button className="h-14 w-full rounded-2xl text-base font-semibold" disabled={!podeSalvar || salvar.isPending} onClick={() => salvar.mutate()}>

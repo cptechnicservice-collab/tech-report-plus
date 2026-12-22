@@ -8,7 +8,8 @@ import { Camera, ChevronDown, CircleAlert, CircleCheck, Clock3, Download, Eye, E
 import { toast } from "sonner";
 import { VersoesRelatorioSheet } from "@/components/VersoesRelatorioSheet";
 
-import { PageShell, Section } from "@/components/PageShell";
+import { PageShell } from "@/components/PageShell";
+import { nomeCurto } from "@/lib/pendencias";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -28,7 +29,7 @@ import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/
 import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
 import { generateClientReport, generatePaymentReceipt } from "@/lib/pdf-report";
-import { alertaApontamentosRelatorio, fetchRelatoriosComApontamentos, etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
+import { alertaApontamentosRelatorio, fetchRelatoriosComApontamentos, etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, saldoRelatorio, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
 
 type DespesaEditavel = Omit<DespesaRelatorio, "valor"> & { valor: string; anexos: AnexoDespesa[] };
 
@@ -42,16 +43,16 @@ const STATUS_RELATORIO_ORDER: Record<StatusRelatorio, number> = {
   concluido: 2,
 };
 
-const ETAPA_APARENCIA: Record<EtapaRelatorio, { faixa: string; etiqueta: string; contador: string; Icon: LucideIcon }> = {
-  orcamento: { faixa: "bg-muted-foreground/40", etiqueta: "bg-muted text-muted-foreground", contador: "border-border bg-muted text-muted-foreground", Icon: FileText },
-  enviar: { faixa: "bg-warning", etiqueta: "bg-warning/15 text-warning-foreground", contador: "border-warning/25 bg-warning/10 text-warning-foreground", Icon: Send },
-  aguardando: { faixa: "bg-info", etiqueta: "bg-info/15 text-info", contador: "border-info/25 bg-info/10 text-info", Icon: Clock3 },
-  atrasado: { faixa: "bg-destructive", etiqueta: "bg-destructive/15 text-destructive", contador: "border-destructive/25 bg-destructive/10 text-destructive", Icon: CircleAlert },
-  pago: { faixa: "bg-success", etiqueta: "bg-success/15 text-success", contador: "border-success/25 bg-success/10 text-success", Icon: CircleCheck },
+const ETAPA_APARENCIA: Record<EtapaRelatorio, { faixa: string; etiqueta: string; Icon: LucideIcon }> = {
+  orcamento: { faixa: "bg-muted-foreground/40", etiqueta: "bg-muted text-muted-foreground", Icon: FileText },
+  enviar: { faixa: "bg-warning", etiqueta: "bg-warning/15 text-warning-foreground", Icon: Send },
+  aguardando: { faixa: "bg-info", etiqueta: "bg-info/15 text-info", Icon: Clock3 },
+  atrasado: { faixa: "bg-destructive", etiqueta: "bg-destructive/15 text-destructive", Icon: CircleAlert },
+  pago: { faixa: "bg-success", etiqueta: "bg-success/15 text-success", Icon: CircleCheck },
 };
 const ETAPAS_CONTADOR = ["enviar", "aguardando", "atrasado", "pago"] as const;
 type EtapaContador = typeof ETAPAS_CONTADOR[number];
-const ETAPA_CONTADOR_ROTULO: Record<EtapaContador, string> = { enviar: "A enviar", aguardando: "Aguardando", atrasado: "Atrasado", pago: "Pago" };
+const ETAPA_CONTADOR_ROTULO: Record<EtapaContador, string> = { enviar: "A enviar", aguardando: "Aguardando", atrasado: "Atrasados", pago: "Pagos" };
 
 const FILTROS_VENCIMENTO = [
   { id: "todos", label: "Todos" },
@@ -221,13 +222,23 @@ function RelatoriosSalvos() {
       enviar: { quantidade: 0, total: 0 }, aguardando: { quantidade: 0, total: 0 },
       atrasado: { quantidade: 0, total: 0 }, pago: { quantidade: 0, total: 0 },
     };
-    for (const { item, etapa } of relatoriosComEtapa) {
+    for (const item of relatorios) {
+      const etapa = etapaRelatorio(item, hoje);
       if (etapa.etapa === "orcamento") continue;
       resultado[etapa.etapa].quantidade += 1;
       resultado[etapa.etapa].total += etapa.etapa === "enviar" || etapa.etapa === "pago" ? item.total_geral : etapa.faltaReceber;
     }
     return resultado;
-  }, [relatoriosComEtapa]);
+  }, [relatorios, hoje]);
+  const totalAberto = useMemo(() => relatorios.reduce((total, item) => item.status_relatorio === "orcamento_nao_confirmado" ? total : total + Math.round(saldoRelatorio(item) * 100), 0) / 100, [relatorios]);
+  /** The counters cover every report, so choosing one also opens the period and situation filters. */
+  const escolherEtapa = (etapa: EtapaContador) => {
+    const limpar = etapaFiltro === etapa;
+    setEtapaFiltro(limpar ? null : etapa);
+    setStatusRelatorio(limpar ? "ativos" : "todos");
+    setPeriodo(limpar ? "ultimos" : "todos");
+    if (!limpar) setStatus("todos");
+  };
   const relatoriosVisiveis = useMemo(() => relatoriosComEtapa
     .filter(({ etapa }) => !etapaFiltro || etapa.etapa === etapaFiltro)
     .sort((a, b) => {
@@ -514,7 +525,15 @@ function RelatoriosSalvos() {
   ].filter(Boolean).join(" · ");
 
   return (
-    <PageShell title={search.naoConfirmados ? "Orçamentos não confirmados" : "Relatórios salvos"} subtitle={search.naoConfirmados ? "Mude para Pendente quando o cliente confirmar" : `${relatorios.filter((item) => item.status_relatorio !== "orcamento_nao_confirmado").length} documento(s)`} backTo="/mais">
+    <PageShell
+      title={search.naoConfirmados ? "Orçamentos não confirmados" : "Relatórios"}
+      subtitle={search.naoConfirmados ? "Mude para Pendente quando o cliente confirmar" : `${formatCurrency(totalAberto)} a receber, todos os meses`}
+      {...(search.naoConfirmados ? { backTo: "/mais" as const } : {
+        headerExtra: <div className="-mx-1.5 mt-3 grid grid-cols-4 gap-1" role="group" aria-label="Filtrar por etapa">
+          {ETAPAS_CONTADOR.map((etapa) => <button key={etapa} type="button" aria-pressed={etapaFiltro === etapa} aria-label={`${ETAPA_CONTADOR_ROTULO[etapa]}: ${contadores[etapa].quantidade}, ${formatCurrency(contadores[etapa].total)}`} onClick={() => escolherEtapa(etapa)} className={`min-h-14 rounded-xl px-1.5 py-1 text-left ${etapaFiltro === etapa ? "bg-header-foreground/20" : ""}`}><span className="font-display block text-2xl font-bold leading-tight tabular-nums">{contadores[etapa].quantidade}</span><span className="block truncate text-xs text-header-muted">{ETAPA_CONTADOR_ROTULO[etapa]}</span></button>)}
+        </div>,
+      })}
+    >
       <div className="relative">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
         <Input value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar cliente" className="h-14 rounded-xl bg-card pl-12 pr-12 shadow-card" />
@@ -527,17 +546,6 @@ function RelatoriosSalvos() {
           <Button asChild type="button" variant="ghost" size="sm" className="h-8 rounded-lg px-3"><Link to="/relatorios-salvos" search={search.status ? { status: search.status } : {}}>Limpar</Link></Button>
         </div>
       ) : null}
-
-      {!search.naoConfirmados ? <div className="grid grid-cols-2 gap-2" aria-label="Resumo por etapa">
-        {ETAPAS_CONTADOR.map((etapa) => {
-          const aparencia = ETAPA_APARENCIA[etapa];
-          const contador = contadores[etapa];
-          return <Button key={etapa} type="button" variant="outline" aria-pressed={etapaFiltro === etapa} onClick={() => setEtapaFiltro((atual) => atual === etapa ? null : etapa)} className={`h-auto min-h-20 flex-col items-start gap-1 whitespace-normal rounded-2xl border px-3 py-3 text-left shadow-none ${aparencia.contador} ${etapaFiltro === etapa ? "ring-2 ring-primary ring-offset-2" : ""}`}>
-            <span className="text-xs font-semibold">{ETAPA_CONTADOR_ROTULO[etapa]} · {contador.quantidade}</span>
-            <span className="text-sm font-bold tabular-nums">{etapa === "aguardando" ? "falta " : ""}{formatCurrency(contador.total)}</span>
-          </Button>;
-        })}
-      </div> : null}
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <p className="min-w-0 text-xs leading-relaxed text-muted-foreground">{resumoFiltros}</p>
@@ -628,8 +636,8 @@ function RelatoriosSalvos() {
       {isLoading ? <p className="px-1 text-sm text-muted-foreground">Carregando...</p> : relatoriosVisiveis.length === 0 ? (
         <div className="ios-group px-5 py-10 text-center"><FileText className="mx-auto h-9 w-9 text-muted-foreground" /><p className="mt-3 font-semibold">{relatorios.length ? "Nenhum resultado para estes filtros" : "Nenhum relatório salvo"}</p><p className="mt-1 text-sm text-muted-foreground">{relatorios.length ? "Ajuste ou limpe os filtros para ver outros relatórios." : "Salve um relatório para consultá-lo aqui."}</p>{relatorios.length ? <Button type="button" variant="outline" className="mt-4 rounded-xl" onClick={clearFilters}>Limpar filtros</Button> : null}</div>
       ) : (
-        <Section title="Documentos" hint={`${relatoriosVisiveis.length} exibido(s)`}>
-          <ul className="-my-4 space-y-3 py-4">
+        <section aria-label="Relatórios">
+          <ul className="space-y-3">
             {relatoriosVisiveis.map(({ item, etapa }) => {
               const aparencia = ETAPA_APARENCIA[etapa.etapa];
               const Icon = aparencia.Icon;
@@ -639,7 +647,7 @@ function RelatoriosSalvos() {
                 <span className={`absolute inset-y-0 left-0 w-[5px] ${aparencia.faixa}`} aria-hidden="true" />
                 <button type="button" aria-expanded={aberto} aria-controls={`report-actions-${item.id}`} onClick={() => setExpandidoId(aberto ? null : item.id)} className="min-h-24 w-full py-4 pl-5 pr-3 text-left">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 flex-1 truncate font-semibold">{item.cliente_nome}</p>
+                    <p className="min-w-0 flex-1 truncate font-semibold">{nomeCurto(item.cliente_nome)}</p>
                     <div className="flex shrink-0 items-center gap-1.5"><p className="text-base font-bold tabular-nums text-primary">{formatCurrency(item.total_geral)}</p><ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${aberto ? "rotate-180" : ""}`} /></div>
                   </div>
                   <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold ${aparencia.etiqueta}`}><Icon className="h-3.5 w-3.5" />{etapa.rotulo}</span>
@@ -674,7 +682,7 @@ function RelatoriosSalvos() {
               </li>;
             })}
           </ul>
-        </Section>
+        </section>
       )}
       <Drawer open={Boolean(recebimento)} onOpenChange={(open) => { if (!open) setRecebimento(null); }}>
         <DrawerContent onOpenAutoFocus={(event) => event.preventDefault()} className="mx-auto max-w-lg rounded-t-3xl pb-[max(env(safe-area-inset-bottom),1rem)]">

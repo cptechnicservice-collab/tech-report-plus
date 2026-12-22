@@ -298,3 +298,4 @@
 - [x] Backup JSON completo com arquivos opcionais, análise por tabela, formato antigo e restauração somente de registros ausentes.
 - [x] Testes PostgreSQL isolados e unitários criados antes das funções; 351 testes aprovados, typecheck e build verificados. Sem navegador, dados reais alterados ou publicação.
 - [x] Visual novo, parte 1: tokens claro/escuro, aparência automática, início, menu e navegação
+- [x] Visual novo, parte 2: apontamento, histórico, relatórios e controle financeiro; Início mostra o valor do mês escolhido

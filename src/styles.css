@@ -381,7 +381,7 @@
 }
 body:has(.offline-pill) .app-header { padding-top: calc(env(safe-area-inset-top) + 2.75rem); }
 body:has(.bottom-nav[data-com-novo="true"]) { --bottom-nav-clearance: calc(9.25rem + env(safe-area-inset-bottom)); }
-.app-page .sticky.z-30 { bottom: calc(var(--bottom-nav-clearance) - 1rem); }
+body:has(.app-page):not(:has(.bottom-nav)) { --bottom-nav-clearance: 0rem; }
 .dark .keyboard-overlay { background-color: oklch(0 0 0 / 65%); }
 /* Dark text for solid amber only; on tinted amber the text itself is amber. */
 .dark .text-warning-foreground:not(.bg-warning) { color: var(--warning); }
@@ -389,3 +389,6 @@ body:has(.bottom-nav[data-com-novo="true"]) { --bottom-nav-clearance: calc(9.25r
 :root:not(.dark) .text-warning { color: var(--attention); }
 /* Buttons already have a gap; the icon margin doubled it. */
 [class*="gap-2"] > svg[class*="mr-"] { margin-right: 0; }
+.rodape-formulario { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+/* Checkboxes and switches are buttons too, but must keep their own size. */
+.app-page button:is([role="checkbox"], [role="switch"])[data-state] { min-height: 0; }

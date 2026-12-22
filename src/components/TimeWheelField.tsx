@@ -103,9 +103,11 @@ type TimeWheelFieldProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  /** Half-width card: no visible label; clearing moves into the picker. */
+  compact?: boolean;
 };
 
-export function TimeWheelField({ label, value, onChange }: TimeWheelFieldProps) {
+export function TimeWheelField({ label, value, onChange, compact = false }: TimeWheelFieldProps) {
   const [open, setOpen] = useState(false);
   const [draftHour, setDraftHour] = useState("08");
   const [draftMinute, setDraftMinute] = useState("00");
@@ -125,19 +127,19 @@ export function TimeWheelField({ label, value, onChange }: TimeWheelFieldProps) 
 
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+      {compact ? null : <Label className="text-xs text-muted-foreground">{label}</Label>}
       <div className="relative">
         <Button
           type="button"
           variant="outline"
-          className="h-12 w-full justify-between rounded-xl border-input bg-card px-3 text-lg font-semibold tabular-nums"
+          className={compact ? "font-display h-11 w-full rounded-xl border-0 bg-muted px-1 text-base font-bold tabular-nums" : "h-12 w-full justify-between rounded-xl border-input bg-card px-3 text-lg font-semibold tabular-nums"}
           aria-label={`${label}: ${value || "vazio"}`}
           onClick={openPicker}
         >
           <span className={value ? "text-foreground" : "font-normal text-muted-foreground"}>{value || "--:--"}</span>
-          {!value ? <Clock className="h-4 w-4 text-muted-foreground" /> : null}
+          {!value && !compact ? <Clock className="h-4 w-4 text-muted-foreground" /> : null}
         </Button>
-        {value ? (
+        {value && !compact ? (
           <Button
             type="button"
             variant="ghost"
@@ -177,6 +179,7 @@ export function TimeWheelField({ label, value, onChange }: TimeWheelFieldProps) 
           </div>
 
           <p className="mt-4 text-center text-2xl font-semibold tabular-nums text-foreground">{formattedDraft}</p>
+          {compact && value ? <Button type="button" variant="ghost" className="mx-5 mt-2 text-destructive" onClick={() => { onChange(""); setOpen(false); }}>Limpar horário</Button> : null}
           <div className="grid grid-cols-2 gap-2 px-5 pb-2 pt-4">
             <Button type="button" variant="ghost" className="h-12 rounded-xl" onClick={() => setOpen(false)}>Cancelar</Button>
             <Button

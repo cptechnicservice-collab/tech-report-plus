@@ -24,7 +24,8 @@ test("não acusa apontamentos sem relatório enquanto os vínculos carregam", ()
   expect(listarPendencias({ relatorios: [], emRelatorio: undefined, apontamentos: [{ id: "a", clientes: null }], hoje })).toEqual([]);
 });
 test("encurta a razão social sem perder o nome", () => {
-  expect(["HOMAG INDUSTRIA E COMERCIO DE MAQUINAS", "FÓRMICA PANAMÁ", "RIMO S/A INDUSTRIA", "Industrial Sul"].map(nomeCurto)).toEqual(["HOMAG", "FÓRMICA PANAMÁ", "RIMO", "Industrial Sul"]);
+  expect(["HOMAG INDUSTRIA E COMERCIO DE MAQUINAS", "FÓRMICA PANAMÁ", "RIMO S/A INDUSTRIA", "Industrial Sul", "IND DE MOV CANCAO LTDA", "INDÚSTRIA E COMERCIO DE MOVEIS HENN LTDA", "MOVELMAR - INDUSTRIA DE MOVEIS LTDA", "MÓVEIS RUDNICK", "INDUSTRIA LTDA"].map(nomeCurto))
+    .toEqual(["HOMAG", "FÓRMICA PANAMÁ", "RIMO", "Industrial Sul", "CANCAO", "HENN", "MOVELMAR", "MÓVEIS RUDNICK", "INDUSTRIA"]);
 });
 test("aparência automática segue o telefone e resiste a armazenamento bloqueado", () => {
   expect([ficaEscuro("automatico", true), ficaEscuro("automatico", false), ficaEscuro("claro", true), ficaEscuro("escuro", false)]).toEqual([true, false, false, true]);

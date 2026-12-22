@@ -17,13 +17,16 @@ const CLASSE_ABA = "flex h-auto min-h-[3.25rem] w-full flex-col items-center jus
 
 export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
-  const comNovo = useRouterState({ select: (state) => state.location.pathname === "/painel" || state.location.pathname === "/historico" });
+  const caminho = useRouterState({ select: (state) => state.location.pathname });
+  const comNovo = caminho === "/painel" || caminho === "/historico";
+  // The entry form has its own fixed action; the header arrow leads back.
+  const noFormulario = caminho === "/novo" || caminho.startsWith("/apontamento/");
   const { data: relatorios = [] } = useQuery({ queryKey: ["relatorios-salvos"], queryFn: fetchRelatoriosSalvos, select: relatoriosConfirmados });
   const urgentesCount = urgentes(relatorios).length;
 
   return (
     <>
-      <nav aria-label="Navegação principal" data-com-novo={comNovo} className="bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
+      {noFormulario ? null : <nav aria-label="Navegação principal" data-com-novo={comNovo} className="bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto max-w-lg px-4 py-1.5">
           {comNovo ? <Button asChild className="mb-1 mt-1 h-13 w-full text-base"><Link to="/novo" search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined }}><Plus className="size-5!" />Novo apontamento</Link></Button> : null}
           <ul className="grid grid-cols-4 gap-1">
@@ -38,7 +41,7 @@ export function BottomNav() {
             <li><button type="button" aria-label="Mais opções" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={`${CLASSE_ABA} ${moreOpen ? "font-semibold text-primary" : ""}`}><Ellipsis className="h-6 w-6" strokeWidth={1.8} />Mais</button></li>
           </ul>
         </div>
-      </nav>
+      </nav>}
       <PagamentosBanner relatorios={relatorios} />
       <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} />
     </>

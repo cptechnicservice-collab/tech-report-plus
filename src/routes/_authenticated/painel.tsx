@@ -9,20 +9,20 @@ import { formatDuracao } from "@/lib/duracao-format";
 import { formatCurrency } from "@/lib/financeiro";
 
 import { PageShell } from "@/components/PageShell";
+import { LinhaCaixa } from "@/components/LinhaCaixa";
 import { PrecisaDeVoce } from "@/components/PrecisaDeVoce";
 import { Button } from "@/components/ui/button";
 import {
   type ApontamentoComCliente,
   fetchApontamentos,
   fetchClientes,
-  formatDateBR,
   somarTotais,
   todayISO,
 } from "@/lib/apontamentos";
 import { apontamentosEmRelatorios, fetchRelatoriosComApontamentos, fetchRelatoriosSalvos, relatoriosConfirmados, saldoRelatorio } from "@/lib/relatorios";
-import { listarPendencias } from "@/lib/pendencias";
+import { listarPendencias, nomeCurto } from "@/lib/pendencias";
 import { chavePeriodoPainel, registrosDoPeriodo, type EscalaPainel } from "@/lib/painel-periodo";
-import { caixaDoMes, type CaixaItem } from "@/lib/caixa-do-mes";
+import { caixaDoMes } from "@/lib/caixa-do-mes";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -56,29 +56,6 @@ function seloRecente(a: ApontamentoComCliente) {
   if (t.km > 0) return `${t.km.toLocaleString("pt-BR")} km`;
   if (a.diaria_tipo !== "nenhuma") return a.diaria_tipo === "diaria" ? "Diária" : "Refeição";
   return formatDuracao(0);
-}
-
-function LinhaCaixa({ item }: { item: CaixaItem }) {
-  const classeStatus = item.status === "Recebido"
-    ? "bg-success/15 text-success"
-    : item.status === "Atrasado"
-      ? "bg-destructive/15 text-destructive"
-      : item.status === "Previsto" ? "bg-info/15 text-info" : "bg-muted text-muted-foreground";
-  return (
-    <li>
-      <Link to={item.avulso ? "/recebimentos-avulsos" : "/relatorios-salvos"} search={item.relatorio ? { abrir: item.relatorio.id } : {}} className="press flex min-h-14 items-center gap-2 py-2.5">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{item.clienteNome ?? item.relatorio?.cliente_nome}</span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">{item.data ? formatDateBR(item.data) : "Sem data prevista"} · {item.descricao}</span>
-        </span>
-        <span className="shrink-0 text-right">
-          <span className="block text-sm font-bold tabular-nums">{formatCurrency(item.valor)}</span>
-          <span className={`mt-0.5 inline-flex rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${classeStatus}`}>{item.status}</span>
-        </span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-      </Link>
-    </li>
-  );
 }
 
 function Resumo() {
@@ -147,10 +124,11 @@ function Resumo() {
     { rotulo: "Sem data", total: caixa.semData.total, cor: "bg-header-warn" },
   ];
   const cabecalho = <button type="button" className="press mt-4 block w-full text-left" aria-expanded={caixaAberto} aria-controls="caixa-detalhes" onClick={() => setCaixaAberto((aberto) => !aberto)}>
-    <span className="block text-sm text-header-muted">Total a receber em aberto</span>
-    <span className="mt-0.5 flex items-center justify-between gap-2"><span className={`font-display font-bold tabular-nums ${totalAberto >= 1_000_000 ? "text-3xl" : "text-[2.35rem]"} leading-tight`}>{formatCurrency(totalAberto)}</span><ChevronDown aria-hidden className={`h-5 w-5 shrink-0 text-header-muted transition-transform ${caixaAberto ? "rotate-180" : ""}`} /></span>
+    <span className="block text-sm text-header-muted">Falta receber em {escala === "ano" ? periodo : periodo.toLowerCase()}</span>
+    <span className="mt-0.5 flex items-center justify-between gap-2"><span className={`font-display font-bold tabular-nums ${caixa.previsto.total >= 1_000_000 ? "text-3xl" : "text-[2.35rem]"} leading-tight`}>{formatCurrency(caixa.previsto.total)}</span><ChevronDown aria-hidden className={`h-5 w-5 shrink-0 text-header-muted transition-transform ${caixaAberto ? "rotate-180" : ""}`} /></span>
     <span aria-hidden className="mt-3 flex h-2.5 gap-[3px] overflow-hidden rounded-full bg-header-foreground/15">{partes.map(({ rotulo, total, cor }) => total > 0 ? <span key={rotulo} className={`min-w-1.5 ${cor}`} style={{ flexGrow: total, flexBasis: 0 }} /> : null)}</span>
     <span className="mt-3 flex justify-between gap-2">{partes.map(({ rotulo, total, cor }) => <span key={rotulo} className="min-w-0"><span className="flex items-center gap-1.5 text-[0.8rem] text-header-muted"><span aria-hidden className={`size-2 shrink-0 rounded-[2px] ${cor}`} />{rotulo}</span><span className="font-display mt-0.5 block whitespace-nowrap text-sm font-bold tabular-nums">{formatCurrency(total)}</span></span>)}</span>
+    <span className="mt-3 flex justify-between gap-2 border-t border-header-foreground/15 pt-2.5 text-sm text-header-muted"><span>Total em aberto, todos os meses</span><span className="font-display whitespace-nowrap font-bold tabular-nums text-header-foreground">{formatCurrency(totalAberto)}</span></span>
   </button>;
 
   return (
@@ -202,7 +180,7 @@ function Resumo() {
           <Link to="/historico" className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary">Ver tudo</Link>
         </div>
         {isLoading ? <p className="ios-group p-4 text-sm text-muted-foreground">Carregando...</p> : ultimos.length === 0 ? <p className="ios-group p-4 text-sm text-muted-foreground">Nenhum apontamento neste {escala === "mes" ? "mês" : "ano"}.</p>
-          : <ul className="ios-group divide-y divide-border">{ultimos.map((a) => <li key={a.id}><Link to="/apontamento/$id" params={{ id: a.id }} className="press flex min-h-16 items-center gap-3 px-4 py-2.5"><span className="w-9 shrink-0 text-center"><span className="font-display block text-lg font-bold leading-tight">{Number(a.data.slice(8, 10))}</span><span className="block text-xs text-muted-foreground">{new Date(`${a.data}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</span></span><span className="min-w-0 flex-1"><span className="block truncate text-[0.95rem] font-semibold">{a.clientes?.nome ?? "—"}</span>{a.cliente_final || a.maquina_servico ? <span className="block truncate text-sm text-muted-foreground">{a.cliente_final || a.maquina_servico}</span> : null}</span><span className="font-display shrink-0 text-sm font-bold tabular-nums">{seloRecente(a)}</span></Link></li>)}</ul>}
+          : <ul className="ios-group divide-y divide-border">{ultimos.map((a) => <li key={a.id}><Link to="/apontamento/$id" params={{ id: a.id }} className="press flex min-h-16 items-center gap-3 px-4 py-2.5"><span className="w-9 shrink-0 text-center"><span className="font-display block text-lg font-bold leading-tight">{Number(a.data.slice(8, 10))}</span><span className="block text-xs text-muted-foreground">{new Date(`${a.data}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</span></span><span className="min-w-0 flex-1"><span className="block truncate text-[0.95rem] font-semibold">{nomeCurto(a.clientes?.nome ?? "—")}</span>{a.cliente_final || a.maquina_servico ? <span className="block truncate text-sm text-muted-foreground">{a.cliente_final || a.maquina_servico}</span> : null}</span><span className="font-display shrink-0 text-sm font-bold tabular-nums">{seloRecente(a)}</span></Link></li>)}</ul>}
       </section>
 
       <NovoRecebimentoAvulsoButton />

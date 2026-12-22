@@ -63,7 +63,7 @@ export function caixaDoMes(relatorios: RelatorioResumo[], mes: string, hoje = lo
 
     const abertos = recebimentosDoRelatorio(relatorio, hoje).filter((item) => item.info.tipo !== "pago");
     for (const item of abertos) {
-      if (!item.vencimento.startsWith(mes) && item.info.tipo !== "atrasado") continue;
+      if (!item.vencimento.startsWith(mes) && !(item.info.tipo === "atrasado" && hoje.startsWith(mes))) continue;
       previsto.push({
         relatorio,
         parcela: item.parcela,

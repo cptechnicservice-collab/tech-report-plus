@@ -3,10 +3,12 @@ import { RecebimentosAvulsosSection } from "@/components/RecebimentosAvulsos";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Check, ChevronRight, Clock, Copy, FileText, MapPin, Search, UserRound, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, FileText, Search, UserRound, X } from "lucide-react";
 import { formatDuracao } from "@/lib/duracao-format";
 import { calcularValorApontamento, formatCurrency, formatUsd, textoDiariaComValor } from "@/lib/financeiro";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
+import { usdDoApontamento } from "@/lib/apontamento-resumo";
+import { nomeCurto } from "@/lib/pendencias";
 
 import { PageShell } from "@/components/PageShell";
 import { Input } from "@/components/ui/input";
@@ -65,6 +67,7 @@ function Historico() {
   const [clienteFiltroAberto, setClienteFiltroAberto] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [detalheId, setDetalheId] = useState<string | null>(null);
   const [somenteSemRelatorio, setSomenteSemRelatorio] = useState(sem);
 
   useEffect(() => {
@@ -150,9 +153,19 @@ function Historico() {
   };
 
   const clienteAtalho = clienteTravado ?? clienteId;
+  // One tap from the pending days of a client to the report screen, still editable there.
+  const sugestao = useMemo(() => {
+    if (!relatoriosApontamentosQuery.data) return null;
+    const grupos = new Map<string, Apt[]>();
+    for (const item of apontamentos) if (!vinculosRelatorios.has(item.id)) grupos.set(item.cliente_id, [...(grupos.get(item.cliente_id) ?? []), item]);
+    const maior = [...grupos.values()].sort((a, b) => b.length - a.length)[0];
+    if (!maior) return null;
+    const datas = maior.map((item) => item.data).sort();
+    return { ids: maior.map((item) => item.id), nome: nomeCurto(maior[0]?.clientes?.nome ?? "Cliente"), periodo: `${formatDateBR(datas[0]!).slice(0, 5)} a ${formatDateBR(datas[datas.length - 1]!).slice(0, 5)}` };
+  }, [apontamentos, vinculosRelatorios, relatoriosApontamentosQuery.data]);
 
   return (
-    <PageShell large title="Histórico">
+    <PageShell title="Histórico" subtitle={`${filtrados.length} ${filtrados.length === 1 ? "apontamento" : "apontamentos"} · ${formatDuracao(totais.trabalho + totais.viagem)} · ${totais.km.toLocaleString("pt-BR")} km`}>
       <section className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -272,8 +285,13 @@ function Historico() {
         </div>
           </div>
         ) : null}
+        {!modoSelecao && sugestao ? <button type="button" onClick={() => void navigate({ to: "/relatorio", search: { apontamentos: sugestao.ids.join(",") } })} className="press flex min-h-16 w-full items-center gap-3 rounded-[1.25rem] bg-tint px-4 py-3 text-left">
+          <FileText className="h-5 w-5 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1"><span className="block font-semibold text-primary">Criar relatório com {sugestao.ids.length} {sugestao.ids.length === 1 ? "apontamento" : "apontamentos"}</span><span className="block text-sm">{sugestao.nome}, {sugestao.periodo}</span></span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-primary" />
+        </button> : null}
         {!modoSelecao ? <Button type="button" variant="ghost" className="min-h-11 px-1 text-sm font-medium text-primary" onClick={() => setModoSelecao(true)}>
-          <FileText className="mr-1.5 h-4 w-4" /> Criar relatório
+          <FileText className="mr-1.5 h-4 w-4" /> Escolher apontamentos para um relatório
         </Button> : <div className="space-y-2">
           <p className="px-1 text-xs text-muted-foreground">Toque nos apontamentos para escolher. {clienteTravado ? "Um relatório por cliente." : ""}</p>
           {clienteAtalho ? <Button type="button" variant="outline" className="min-h-11 w-full rounded-xl text-sm" onClick={() => {
@@ -281,18 +299,6 @@ function Historico() {
             setIdsSelecionados(new Set(ids));
           }}>Selecionar todos deste cliente no filtro</Button> : null}
         </div>}
-        <div className="grid grid-cols-3 divide-x divide-border rounded-[24px] border border-border bg-card py-3">
-          {[
-            { icon: FileText, value: `${filtrados.length}`, label: filtrados.length === 1 ? "atendimento" : "atendimentos" },
-            { icon: Clock, value: formatDuracao(totais.trabalho + totais.viagem), label: "horas" },
-            { icon: MapPin, value: `${totais.km.toLocaleString("pt-BR")} km`, label: "rodados" },
-          ].map(({ icon: Icon, value, label }) => (
-            <div key={label} className="flex items-center justify-center gap-1.5 px-1.5">
-              <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
-              <p className="min-w-0 text-xs leading-tight text-muted-foreground"><strong className="block truncate text-sm text-foreground tabular-nums">{value}</strong>{label}</p>
-            </div>
-          ))}
-        </div>
       </section>
 
       {isLoading ? (
@@ -306,101 +312,58 @@ function Historico() {
         </div>
       ) : (
         <div className="space-y-5">
-          {agruparPorData(filtrados.slice(0, visibleCount)).map((dia) => (
-            <section key={dia.data} className="space-y-2">
-              <h2 className="px-1 text-xs font-semibold tracking-wide text-muted-foreground">{dia.rotulo}</h2>
-              <ul className="relative space-y-3 pl-6 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-border">
-                {dia.itens.map((a) => {
+          {agruparPorMes(filtrados.slice(0, visibleCount)).map((grupo) => (
+            <section key={grupo.mes} className="space-y-2.5">
+              {!esteMes ? <h2 className="px-1 text-sm font-semibold">{grupo.rotulo}</h2> : null}
+              <ul className="ios-group divide-y divide-border">
+                {grupo.itens.map((a) => {
                   const t = calcularTotais(a);
                   const ini = normalizeTime(a.trabalho_inicio);
                   const fim = normalizeTime(a.trabalho_fim);
-                  const pendente = pendingIds.has(a.id);
                   const valor = valoresDiarios.get(a.id);
                   const valoresCarregados = valoresQuery.data !== undefined && pecasQuery.data !== undefined;
+                  const usd = usdDoApontamento(a);
                   const selecionado = idsSelecionados.has(a.id);
                   const vinculo = vinculosRelatorios.get(a.id);
                   const bloqueado = modoSelecao && !podeSelecionarApontamento(selecionados, a);
+                  const aberto = !modoSelecao && detalheId === a.id;
+                  const dia = new Date(`${a.data}T12:00:00`);
+                  const descricao = `${a.clientes?.nome ?? "cliente"} em ${formatDateBR(a.data)}`;
+                  const sobreposto = !concluidos.has(a.id) && conflitosNaoConfirmados(conflitos, a.id, a.alertas_confirmados).length > 0;
+                  const linha = <>
+                    {modoSelecao ? <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ${selecionado ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground bg-card"}`}>{selecionado ? <Check className="h-4 w-4" /> : null}</span> : null}
+                    <span className="w-8 shrink-0 text-center"><span className="font-display block text-lg font-bold leading-tight">{dia.getDate()}</span><span className="block text-xs text-muted-foreground">{dia.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</span></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[0.95rem] font-semibold">{nomeCurto(a.clientes?.nome ?? "—")}</span>
+                      <span className="block truncate text-sm text-muted-foreground">{[t.trabalho > 0 ? formatDuracao(t.trabalho) : t.viagem > 0 ? `${formatDuracao(t.viagem)} viagem` : "", a.cliente_final || a.maquina_servico].filter(Boolean).join(" · ") || "Sem horário"}</span>
+                      {(!vinculo && relatoriosApontamentosQuery.data) || sobreposto || pendingIds.has(a.id) ? <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs font-semibold text-attention">{!vinculo && relatoriosApontamentosQuery.data ? <span>Sem relatório</span> : null}{sobreposto ? <span>Horário sobreposto</span> : null}{pendingIds.has(a.id) ? <span>Não sincronizado</span> : null}</span> : null}
+                    </span>
+                    <span className="shrink-0 text-right"><span className="font-display block text-[0.95rem] font-bold tabular-nums">{valoresCarregados && valor ? formatCurrency(valor.totalGeral).replace(/^R\$\s?/, "") : valoresQuery.isError || pecasQuery.isError ? "—" : "…"}</span>{usd > 0 ? <span className="block text-xs font-semibold text-success tabular-nums">+ {formatUsd(usd)}</span> : null}</span>
+                  </>;
                   return (
-                    <li key={a.id} className="relative">
-                      <span aria-hidden className="absolute -left-[22px] top-5 h-2.5 w-2.5 rounded-full bg-primary ring-4 ring-background" />
-                      <div className={`ios-group press relative ${bloqueado ? "opacity-40" : ""}`}>
-                        {modoSelecao ? <button type="button" tabIndex={-1} aria-hidden disabled={bloqueado} onClick={() => alternarSelecionado(a)} className="absolute inset-0 z-0 rounded-[inherit] disabled:cursor-not-allowed" /> : (
-                          <Link to="/apontamento/$id" params={{ id: a.id }} aria-label={`Abrir apontamento de ${a.clientes?.nome ?? "cliente"} em ${formatDateBR(a.data)}`} className="absolute inset-0 z-0 rounded-[inherit]" />
-                        )}
-                        {modoSelecao ? <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={selecionado}
-                          aria-label={`${selecionado ? "Desmarcar" : "Selecionar"} apontamento de ${a.clientes?.nome ?? "cliente"} em ${formatDateBR(a.data)}`}
-                          disabled={bloqueado}
-                          onClick={() => alternarSelecionado(a)}
-                          className="absolute left-1 top-2 z-20 grid h-11 w-11 place-items-center rounded-full text-primary disabled:cursor-not-allowed"
-                        ><span className={`grid h-6 w-6 place-items-center rounded-md border-2 ${selecionado ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground bg-card"}`}>{selecionado ? <Check className="h-4 w-4" /> : null}</span></button> : null}
-                        <div className={`pointer-events-none relative z-10 p-4 pr-14 ${modoSelecao ? "pl-14" : ""}`}>
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <p className="min-w-0 break-words text-[0.95rem] font-bold">{a.clientes?.nome ?? "—"}</p>
-                            <span className="flex flex-wrap items-center justify-end gap-1.5">
-                              <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${pendente ? "bg-chip text-muted-foreground" : "bg-success/15 text-success"}`}>
-                                {pendente ? <FileText className="h-3 w-3" /> : <Check className="h-3 w-3" />}
-                                {pendente ? "Pendente de sincronização" : "Sincronizado"}
-                              </span>
-                              {!concluidos.has(a.id) && conflitosNaoConfirmados(conflitos, a.id, a.alertas_confirmados).length > 0 ? <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[0.68rem] text-muted-foreground">Horário sobreposto</span> : null}
-                              {!modoSelecao ? (vinculo ? (
-                                <Link to="/relatorio" search={{ relatorio: vinculo.relatorioId }} aria-label={`Abrir relatório ${vinculo.numero_relatorio}`} className="pointer-events-auto relative z-20 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
-                                  <FileText className="h-3 w-3" /> {vinculo.numero_relatorio}
-                                </Link>
-                              ) : (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[0.68rem] font-semibold text-warning">
-                                  <FileText className="h-3 w-3" /> Sem relatório
-                                </span>
-                              )) : null}
-                            </span>
-                          </div>
-                          {a.maquina_servico ? <p className="mt-0.5 truncate text-sm text-muted-foreground">{a.maquina_servico}</p> : null}
-                          {a.cliente_final ? <p className="mt-0.5 truncate text-xs text-muted-foreground">→ {a.cliente_final}</p> : null}
-                          {a.diaria_tipo !== "nenhuma" ? <p className="mt-0.5 text-xs text-muted-foreground">{textoDiariaComValor(a, valoresQuery.data ?? [])}</p> : null}
-                          <p className="mt-1.5 flex items-center gap-1.5 truncate text-sm tabular-nums">
-                            <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
-                            {ini && fim ? `${ini}–${fim} · ${formatDuracao(t.trabalho)}` : t.trabalho === 0 && t.viagem > 0 ? `Só viagem · ${formatDuracao(t.viagem)}` : "Sem horário"}
-                            {t.km > 0 ? <span className="text-muted-foreground"> · {t.km} km</span> : null}
-                          </p>
-                          <div className="mt-3 border-t border-border pt-2.5">
-                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                              <span className="text-xs text-muted-foreground">Total do apontamento</span>
-                              <strong className="font-display text-base text-primary tabular-nums">
-                                {valoresCarregados && valor ? formatCurrency(valor.totalGeral) : valoresQuery.isError || pecasQuery.isError ? "Indisponível" : "Calculando…"}
-                              </strong>
-                            </div>
-                            {valoresCarregados && valor ? <>
-                              <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-                                {[
-                                  ["Trabalho", valor.financeiro.valorTrabalho],
-                                  ["Viagem", valor.financeiro.valorViagem],
-                                  ["KM", valor.financeiro.valorKm],
-                                  ["Refeições", valor.financeiro.valorDiarias],
-                                  ["Despesas", valor.financeiro.pedagios + valor.financeiro.outrasDespesas],
-                                  ["Peças", valor.totalPecas],
-                                ].map(([rotulo, quantia]) => typeof quantia === "number" && (quantia > 0
-                                  || (rotulo === "Despesas" && a.despesas_moeda === "USD" && (a.pedagio ?? 0) + (a.outras_despesas ?? 0) > 0))
-                                  ? <span key={rotulo}>{rotulo} {rotulo === "Despesas" && a.despesas_moeda === "USD"
-                                    ? `${formatUsd((a.pedagio ?? 0) + (a.outras_despesas ?? 0))} (convertida no relatório)`
-                                    : formatCurrency(quantia)}</span> : null)}
-                              </p>
-                              {!valor.tarifaDisponivel ? <p className="mt-1 text-xs text-muted-foreground">Sem tarifa para esta data: total parcial.</p> : null}
-                            </> : null}
-                          </div>
-                        </div>
-                        {!modoSelecao ? <ChevronRight className="pointer-events-none absolute right-3 top-5 h-5 w-5 text-muted-foreground" /> : null}
-                        {!modoSelecao ? <Link
-                          to="/novo"
-                          search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined, parecido: a.id }}
-                          className="press absolute bottom-1.5 right-9 z-20 grid h-11 w-11 place-items-center rounded-[14px] text-primary"
-                          aria-label="Novo a partir deste"
-                          title="Novo a partir deste"
-                        >
-                          <Copy className="h-4 w-4" />
-                        </Link> : null}
+                    <li key={a.id} className={bloqueado ? "opacity-40" : ""}>
+                      <div className="flex items-stretch">
+                        {modoSelecao
+                          ? <button type="button" role="checkbox" aria-checked={selecionado} aria-label={`${selecionado ? "Desmarcar" : "Selecionar"} apontamento de ${descricao}`} disabled={bloqueado} onClick={() => alternarSelecionado(a)} className="flex min-h-[4.25rem] min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left disabled:cursor-not-allowed">{linha}</button>
+                          : <>
+                            <Link to="/apontamento/$id" params={{ id: a.id }} aria-label={`Abrir apontamento de ${descricao}`} className="press flex min-h-[4.25rem] min-w-0 flex-1 items-center gap-3 py-2.5 pl-3">{linha}</Link>
+                            <button type="button" aria-expanded={aberto} aria-label={`${aberto ? "Fechar" : "Ver"} detalhes de ${descricao}`} onClick={() => setDetalheId(aberto ? null : a.id)} className="grid w-11 shrink-0 place-items-center text-muted-foreground"><ChevronDown className={`h-4 w-4 transition-transform ${aberto ? "rotate-180" : ""}`} /></button>
+                          </>}
                       </div>
+                      {aberto ? <div className="space-y-2 bg-muted/50 px-4 py-3 text-sm">
+                        <p className="tabular-nums">{ini && fim ? `${ini}–${fim}` : t.trabalho === 0 && t.viagem > 0 ? "Só viagem" : "Sem horário"}{t.viagem > 0 ? ` · ${formatDuracao(t.viagem)} de viagem` : ""}{t.km > 0 ? ` · ${t.km} km` : ""}</p>
+                        {a.maquina_servico ? <p className="break-words text-muted-foreground">{a.maquina_servico}</p> : null}
+                        {a.diaria_tipo !== "nenhuma" ? <p className="text-muted-foreground">{textoDiariaComValor(a, valoresQuery.data ?? [])}</p> : null}
+                        {valoresCarregados && valor ? <dl className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
+                          {([["Trabalho", valor.financeiro.valorTrabalho], ["Viagem", valor.financeiro.valorViagem], ["KM", valor.financeiro.valorKm], ["Refeições", valor.financeiro.valorDiarias], ["Despesas", valor.financeiro.pedagios + valor.financeiro.outrasDespesas], ["Peças", valor.totalPecas]] as const).map(([rotulo, quantia]) => quantia > 0 ? <div key={rotulo} className="flex justify-between gap-2"><dt className="text-muted-foreground">{rotulo}</dt><dd>{formatCurrency(quantia)}</dd></div> : null)}
+                        </dl> : null}
+                        {usd > 0 ? <p className="text-xs text-muted-foreground">O valor em dólar é convertido no relatório.</p> : null}
+                        {valoresCarregados && valor && !valor.tarifaDisponivel ? <p className="text-xs text-attention">Sem tarifa para esta data: total parcial.</p> : null}
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <Button asChild variant="outline" className="px-3"><Link to="/novo" search={{ data: undefined, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined, parecido: a.id }}><Copy />Copiar para outro dia</Link></Button>
+                          {vinculo ? <Button asChild variant="outline" className="px-3"><Link to="/relatorio" search={{ relatorio: vinculo.relatorioId }} aria-label={`Abrir relatório ${vinculo.numero_relatorio}`}><FileText />Ver relatório</Link></Button> : null}
+                        </div>
+                      </div> : null}
                     </li>
                   );
                 })}
@@ -444,19 +407,17 @@ function fimDoMes() {
 
 type Apt = Awaited<ReturnType<typeof fetchApontamentos>>[number];
 
-function agruparPorData(lista: Apt[]) {
-  const dias: { data: string; rotulo: string; itens: Apt[] }[] = [];
-  const ordenada = [...lista].sort((x, y) => (x.data < y.data ? 1 : x.data > y.data ? -1 : 0));
-  for (const a of ordenada) {
-    let dia = dias[dias.length - 1];
-    if (!dia || dia.data !== a.data) {
-      const d = new Date(`${a.data}T12:00:00`);
-      const semana = d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
-      const mes = d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
-      dia = { data: a.data, rotulo: `${semana}, ${d.getDate()} ${mes}`.toUpperCase(), itens: [] };
-      dias.push(dia);
+function agruparPorMes(lista: Apt[]) {
+  const meses: { mes: string; rotulo: string; itens: Apt[] }[] = [];
+  for (const item of [...lista].sort((x, y) => y.data.localeCompare(x.data))) {
+    const mes = item.data.slice(0, 7);
+    let grupo = meses[meses.length - 1];
+    if (!grupo || grupo.mes !== mes) {
+      const rotulo = new Date(`${mes}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+      grupo = { mes, rotulo: rotulo.charAt(0).toUpperCase() + rotulo.slice(1), itens: [] };
+      meses.push(grupo);
     }
-    dia.itens.push(a);
+    grupo.itens.push(item);
   }
-  return dias;
+  return meses;
 }

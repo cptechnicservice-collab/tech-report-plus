@@ -43,7 +43,7 @@ function EditarApontamento() {
     <PageShell
       title="Editar apontamento"
       centered
-      subtitle={step === 1 ? "1 de 2 • Atendimento" : "2 de 2 • Complementos"}
+      subtitle={`Etapa ${step} de 2`}
       backTo="/historico"
       onBack={retorno ? () => { void navigate({ to: "/relatorio", search: { relatorio: retorno } }); } : step === 2 ? () => setStep(1) : undefined}
     >
