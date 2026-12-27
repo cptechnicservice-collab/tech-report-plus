@@ -8,14 +8,14 @@ export type MaquinaGrupo = {
   apontamentos: ApontamentoComCliente[];
 };
 
-export function identidadeMaquina(apontamento: Pick<ApontamentoComCliente, "id" | "maquina_servico" | "numero_serie">) {
-  const serie = apontamento.numero_serie?.trim() || null;
+export function identidadeMaquina(apontamento: Pick<ApontamentoComCliente, "id" | "maquina_servico" | "numero_serie" | "cliente_id" | "cliente_final">) {
+  const serie = apontamento.numero_serie?.trim() ? apontamento.numero_serie : null;
   return {
     serie,
     identificacao: apontamento.maquina_servico?.trim() || "Máquina / serviço não informado",
     // A série continua texto: zeros à esquerda não são removidos nem convertidos.
     // Sem série, cada apontamento fica separado para não unir máquinas diferentes.
-    chave: serie ? `serie:${normalizeSearchText(serie)}` : `sem-serie:${apontamento.id}`,
+    chave: serie ? `serie:${JSON.stringify([serie, apontamento.cliente_id, normalizeSearchText(apontamento.cliente_final ?? "")])}` : `sem-serie:${apontamento.id}`,
   };
 }
 

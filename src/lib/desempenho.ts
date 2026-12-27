@@ -1,5 +1,6 @@
 import { somarTotais, type Cliente } from "@/lib/apontamentos";
 import { caixaDoMes } from "@/lib/caixa-do-mes";
+import { SEM_REVISAO } from "@/lib/offline.versao";
 import { centavos } from "@/lib/financeiro";
 import type { RecebimentoAvulso } from "@/lib/recebimentos-avulsos";
 import { relatoriosConfirmados, saldoRelatorio, type RelatorioResumo, type RelatorioSalvo } from "@/lib/relatorios";
@@ -8,6 +9,18 @@ export type PeriodoDesempenho = { tipo: "mensal" | "anual"; valor: string };
 export type RelatorioDesempenho = RelatorioResumo & Partial<Pick<RelatorioSalvo, "financeiro_snapshot" | "apontamentos_snapshot">>;
 export type RankingCliente = { clienteId: string | null; nome: string; faturamento: number; pendencia: number };
 export type EvolucaoMes = { mes: string; faturamento: number; recebido: number };
+
+/** Only matching confirmed revisions may supply technical snapshots; the summary owns financial fields. */
+export function comporFonteDesempenho(resumo: RelatorioResumo, completo?: RelatorioSalvo): RelatorioDesempenho {
+  const fonte: RelatorioDesempenho = { ...resumo };
+  // List caches can carry full records at runtime. Never trust their extra snapshots.
+  for (const chave of Object.keys(fonte)) if (chave.endsWith("_snapshot")) Reflect.deleteProperty(fonte, chave);
+  if (completo && completo.id === resumo.id && resumo.updated_at && resumo.updated_at !== SEM_REVISAO && completo.updated_at === resumo.updated_at) {
+    fonte.financeiro_snapshot = completo.financeiro_snapshot;
+    fonte.apontamentos_snapshot = completo.apontamentos_snapshot;
+  }
+  return fonte;
+}
 
 const valido = (valor: unknown): valor is number => typeof valor === "number" && Number.isFinite(valor);
 const somaCentavos = (valores: number[]) => valores.reduce((total, valor) => total + centavos(valor), 0) / 100;
@@ -81,6 +94,7 @@ export function resumoDesempenho(
   clientes: Pick<Cliente, "id" | "nome">[],
   periodo: PeriodoDesempenho,
   hoje: string,
+  disponivel = { relatorios: true, avulsos: true },
 ) {
   const confirmados = relatoriosConfirmados(relatorios);
   const doPeriodo = confirmados.filter((item) => noPeriodo(item, periodo));
@@ -123,13 +137,13 @@ export function resumoDesempenho(
     ? somaCentavos([receitaTrabalho]) / (minutosTrabalho / 60)
     : null;
   return {
-    faturamento: somaCentavos(doPeriodo.map((item) => item.total_geral)),
-    recebido: recebidoNoPeriodo(confirmados, avulsos, clientes, periodo, hoje),
-    aReceber: somaCentavos(doPeriodo.map((item) => saldoRelatorio(item))),
-    horasTrabalhadas: trabalhoDisponivel ? minutosTrabalho : null,
-    horasViagem: viagemDisponivel ? minutosViagem : null,
-    receitaHora,
-    despesas: despesas / 100,
+    faturamento: disponivel.relatorios ? somaCentavos(doPeriodo.map((item) => item.total_geral)) : null,
+    recebido: disponivel.relatorios && disponivel.avulsos ? recebidoNoPeriodo(confirmados, avulsos, clientes, periodo, hoje) : null,
+    aReceber: disponivel.relatorios ? somaCentavos(doPeriodo.map((item) => saldoRelatorio(item))) : null,
+    horasTrabalhadas: disponivel.relatorios && trabalhoDisponivel ? minutosTrabalho : null,
+    horasViagem: disponivel.relatorios && viagemDisponivel ? minutosViagem : null,
+    receitaHora: disponivel.relatorios ? receitaHora : null,
+    despesas: disponivel.relatorios ? despesas / 100 : null,
     despesasIncompletas,
     snapshotsIncompletos,
     quantidade: doPeriodo.length,

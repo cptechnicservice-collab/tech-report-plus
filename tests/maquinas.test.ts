@@ -39,12 +39,12 @@ describe("Histórico técnico por máquina com registros fictícios", () => {
   });
 
   test("locais e peças são derivados somente dos apontamentos do grupo", () => {
-    const grupo = agruparMaquinas([apontamento({ id: "a1", numero_serie: "X", cliente_final: "LOCAL 1" }), apontamento({ id: "a2", numero_serie: "X", cliente_final: "LOCAL 2" })])[0]!;
+    const grupo = agruparMaquinas([apontamento({ id: "a1", numero_serie: "X", cliente_final: "LOCAL 1" }), apontamento({ id: "a2", numero_serie: "X", cliente_final: "LOCAL 1" })])[0]!;
     const pecas: ApontamentoPeca[] = [
       { id: "p1", apontamento_id: "a1", descricao: "Peça fictícia" } as ApontamentoPeca,
       { id: "p2", apontamento_id: "outro", descricao: "Não entra" } as ApontamentoPeca,
     ];
-    expect(locaisDaMaquina(grupo).sort()).toEqual(["LOCAL 1", "LOCAL 2"]);
+    expect(locaisDaMaquina(grupo).sort()).toEqual(["LOCAL 1"]);
     expect(pecasDaMaquina(grupo, pecas).map((peca) => peca.id)).toEqual(["p1"]);
   });
 });
