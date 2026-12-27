@@ -1,7 +1,7 @@
 import { lerPdfsPendentes } from "@/lib/offline.pdfs";
 import { enviarPdfsPendentes } from "@/lib/pdf-enviados";
 import { supabase } from "@/integrations/supabase/client";
-import { obterArquivoDataUrl } from "@/lib/arquivos";
+import { hashArquivo, obterArquivoDataUrl } from "@/lib/arquivos";
 import { abrir, fechar, protegido, SenhaNecessaria } from "@/lib/backup-cofre";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
 import { pendingCount } from "@/lib/offline.queue";
@@ -16,7 +16,7 @@ type Tabelas = Partial<Record<Entity, Linha[]>>;
  * `historico` is evidence kept by the database (registros_versoes): it is exported, and the app never writes it back.
  * `enviados` lists the original PDFs sent to customers; missing ones can be added again, never changed.
  */
-export type Backup = { geradoEm: string; tabelas: Tabelas; arquivos: Record<string, string>; historico: Linha[]; enviados: Linha[] };
+export type Backup = { geradoEm: string; tabelas: Tabelas; arquivos: Record<string, string>; historico: Linha[]; enviados: Linha[]; pdfsPendentes: number };
 export type ConferenciaTabela = {
   tabela: Entity; total: number; iguais: number; diferentes: number; ausentes: Linha[]; nomes: string[];
   /** Items missing from a record that still exists: removed on purpose, or left behind by a failed restore. */
@@ -70,7 +70,7 @@ export async function gerarBackup(comArquivos: boolean, aviso: (mensagem: string
   if (await contaOnline() !== uid) throw new Error("A conta mudou durante o backup. Comece de novo.");
   const geradoEm = new Date().toISOString();
   const totais = { registros, historico: historico.length, enviados: enviados.length, arquivos: Object.keys(arquivos).length };
-  const conteudo = JSON.stringify({ app: APP, formato: FORMATO, gerado_em: geradoEm, totais, tabelas, historico, enviados, arquivos, arquivos_ausentes: ausentes });
+  const conteudo = JSON.stringify({ app: APP, formato: FORMATO, gerado_em: geradoEm, pdfs_pendentes: pdfsPendentes, totais, tabelas, historico, enviados, arquivos, arquivos_ausentes: ausentes });
   const nome = `backup-cp-technic-${geradoEm.slice(0, 10)}`;
   aviso("Protegendo e conferindo o arquivo…");
   const arquivo = senha
@@ -110,7 +110,7 @@ export function lerBackup(conteudo: string): Backup {
   const totais = raiz["totais"] as { registros?: number; historico?: number; enviados?: number; arquivos?: number } | undefined;
   if (totais && (totais.registros !== Object.values(tabelas).reduce((soma, linhas) => soma + linhas.length, 0) || totais.historico !== historico.length || totais.enviados !== enviados.length || totais.arquivos !== Object.keys(arquivos).length))
     throw new Error("O backup está incompleto. Nada foi alterado.");
-  return { geradoEm: texto(raiz["gerado_em"]), tabelas, arquivos, historico, enviados };
+  return { geradoEm: texto(raiz["gerado_em"]), tabelas, arquivos, historico, enviados, pdfsPendentes: Number(raiz["pdfs_pendentes"] ?? 0) };
 }
 
 /** Read-only comparison. */
@@ -176,12 +176,15 @@ export async function arquivosFaltando(backup: Backup): Promise<string[]> {
 
 async function restaurarArquivos(backup: Backup, aviso: (mensagem: string) => void) {
   const refs = await arquivosFaltando(backup);
+  const originais = new Map(backup.enviados.map((linha) => [texto(linha["arquivo"]), texto(linha["sha256"])]));
   const falhas: string[] = [];
   let enviados = 0;
   for (const [indice, ref] of refs.entries()) {
     aviso(`Enviando fotos e comprovantes ${indice + 1} de ${refs.length}…`);
+    const blob = await (await fetch(backup.arquivos[ref]!)).blob();
+    // A sent PDF can never be replaced later, so only the exact original may go up.
+    if (originais.has(ref) && await hashArquivo(blob) !== originais.get(ref)) { falhas.push("Um PDF enviado do backup não confere com o original e não foi restaurado."); continue; }
     const enviar = async () => {
-      const blob = await (await fetch(backup.arquivos[ref]!)).blob();
       return (await supabase.storage.from("arquivos").upload(ref.slice(PREFIXO.length), blob, { contentType: blob.type, upsert: false })).error;
     };
     let error = await enviar();
@@ -194,7 +197,7 @@ async function restaurarArquivos(backup: Backup, aviso: (mensagem: string) => vo
 
 /** Inserts only what is missing in the chosen tables. Existing records are never touched. */
 export async function restaurarBackup(backup: Backup, escolhidas: ReadonlySet<Entity>, aviso: (mensagem: string) => void = () => {}, opcoes: { itensAvulsos?: boolean } = {}): Promise<ResultadoRestauracao> {
-  await contaOnline();
+  const uid = await contaOnline();
   if (await pendingCount() > 0) throw new Error("Há lançamentos esperando sincronização. Sincronize antes de restaurar.");
   const conferencia = await conferirBackup(backup);
   const resultado: ResultadoRestauracao = { restaurados: 0, arquivos: 0, falhas: [] };
@@ -211,8 +214,10 @@ export async function restaurarBackup(backup: Backup, escolhidas: ReadonlySet<En
     resultado.restaurados += gravados.size;
     for (const { linha, motivo } of falhas) resultado.falhas.push(`${ROTULO_TABELA[tabela]} — ${nomeRegistro(tabela, linha)}: ${motivo}`);
   }
-  if (backup.enviados.length > 0) {
-    const { error } = await supabase.from("relatorios_enviados").upsert(backup.enviados as never, { onConflict: "id", ignoreDuplicates: true });
+  const naPasta = backup.enviados.filter((linha) => texto(linha["arquivo"]).startsWith(`${PREFIXO}${uid}/relatorios-enviados/`));
+  if (naPasta.length < backup.enviados.length) resultado.falhas.push(`${backup.enviados.length - naPasta.length} PDF(s) enviados apontam para um local não protegido e não foram restaurados.`);
+  if (naPasta.length > 0) {
+    const { error } = await supabase.from("relatorios_enviados").upsert(naPasta as never, { onConflict: "id", ignoreDuplicates: true });
     if (error) resultado.falhas.push(`Lista de PDFs enviados: ${error.message}`);
   }
   aviso("Conferindo fotos e comprovantes…");

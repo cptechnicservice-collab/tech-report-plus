@@ -28,8 +28,12 @@ export type QueueItem = {
   userId: string;
   /** Server revision (updated_at) this change was based on. */
   base?: string;
-  /** Content already sent without an answer: if the server has it, that version came from this device. */
+  /** Contents already sent, maybe without an answer: if the server has one of them, that version came from this device. */
+  tentados?: Record<string, unknown>[];
+  /** Same, as stored by the first version of 27/12/2026. */
   tentado?: Record<string, unknown>;
+  /** When the first edit of a change without a known revision was made; later edits keep it. */
+  desde?: number;
   forcar?: boolean;
   /** Server version that is newer than this change; only the user decides which one stays. */
   conflito?: { em: string; tipo: "alterado" | "excluido" };

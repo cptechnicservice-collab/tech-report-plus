@@ -3,10 +3,10 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { readCached, writeCached } from "./offline.cache";
-import { baseDaFila, gravarAgora } from "./offline.enviar";
+import { excluirAgora, gravarAgora } from "./offline.enviar";
 import { comFila } from "./offline.escrita";
 import { enqueue, getQueueItems, requireUserId } from "./offline.queue";
-import { isOffline, isNetworkError, timeoutSignal } from "./offline.utils";
+import { isOffline, timeoutSignal } from "./offline.utils";
 import { fetchAllPages } from "./fetch-all-pages";
 
 export type RecebimentoAvulso = Tables<"recebimentos_avulsos">;
@@ -75,16 +75,9 @@ async function saveRecebimentoAvulsoDireto(input: ReceiptWrite) {
 async function deleteRecebimentoAvulsoDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<RecebimentoAvulso[]>(CACHE_KEY)) ?? [];
-  const pending = (await getQueueItems()).some((item) => item.entity === "recebimentos_avulsos" && item.recordId === id);
-  let queued = true;
-  if (!isOffline() && !pending) {
-    try {
-      const { error } = await supabase.from("recebimentos_avulsos").delete().eq("id", id).abortSignal(timeoutSignal());
-      if (error) throw error;
-      queued = false;
-    } catch (error) { if (!isNetworkError(error)) throw error; }
-  }
-  if (queued) await enqueue({ entity: "recebimentos_avulsos", action: "delete", recordId: id, userId, ...(await baseDaFila("recebimentos_avulsos", id, userId, cached.find((item) => item.id === id)?.updated_at)) });
+  const envio = await excluirAgora({ entity: "recebimentos_avulsos", recordId: id, userId, revisao: cached.find((item) => item.id === id)?.updated_at });
+  const queued = !envio.gravado;
+  if (!envio.gravado) await enqueue({ entity: "recebimentos_avulsos", action: "delete", recordId: id, userId, ...envio.fila });
   await writeCached(CACHE_KEY, cached.filter((item) => item.id !== id));
   return { queued };
 }

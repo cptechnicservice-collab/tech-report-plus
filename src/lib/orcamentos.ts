@@ -4,7 +4,7 @@ import type { TotaisFinanceiros } from "@/lib/financeiro";
 import type { RelatorioSalvo } from "@/lib/relatorios";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import { cacheCompleteRecord, measureList, mergeListCache } from "@/lib/list-cache";
-import { isRecordPending } from "@/lib/offline.queue";
+import { getQueueItems } from "@/lib/offline.queue";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 export type OrcamentoStatus = "rascunho" | "enviado" | "aprovado" | "recusado" | "aguardando_confirmacao" | "concluido";
@@ -140,7 +140,7 @@ export async function fetchOrcamentos(): Promise<Orcamento[]> {
 
 export async function fetchOrcamento(id: string): Promise<Orcamento> {
   const cached = (await readCached<Orcamento[]>(offlineCacheKeys.orcamentos))?.find((item) => item.id === id);
-  if (cached?.itens && await isRecordPending("orcamentos", id)) return cached;
+  if (cached?.itens && (await getQueueItems()).some((op) => (op.entity === "orcamentos" && op.recordId === id) || op.payload?.["orcamento_id"] === id)) return cached;
   try {
     const { data, error } = await supabase.from("orcamentos").select("*, orcamento_itens(*)").eq("id", id).maybeSingle();
     if (error || !data) throw error ?? new Error("Orçamento não encontrado");

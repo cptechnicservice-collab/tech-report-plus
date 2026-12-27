@@ -13,7 +13,7 @@ import { CACHE_CLIENTES, CACHE_APONTAMENTOS, CACHE_APONTAMENTO_PECAS, CACHE_VALO
 import { readCached, writeCached } from "./offline.cache";
 import { enqueue, requireUserId } from "./offline.queue";
 import { comFila } from "./offline.escrita";
-import { baseDaFila, gravarAgora, paiNaFila } from "./offline.enviar";
+import { excluirAgora, gravarAgora, paiNaFila } from "./offline.enviar";
 import { esperarNaFila, isOffline, timeoutSignal } from "./offline.utils";
 type ClienteWrite = Omit<Cliente, "created_at" | "updated_at" | "user_id"> &
   Partial<Pick<Cliente, "created_at" | "updated_at" | "user_id">>;
@@ -223,28 +223,16 @@ async function saveAgendamentoDireto(payload: AgendamentoWrite) {
 async function deleteAgendamentoDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<AgendamentoComCliente[]>(CACHE_AGENDAMENTOS)) ?? [];
-  if (!isOffline()) {
-    try {
-      const { error } = await supabase
-        .from("agendamentos")
-        .delete()
-        .eq("id", id)
-        .abortSignal(timeoutSignal());
-      if (error) {
-        if (!esperarNaFila(error)) throw error;
-      } else {
-        await writeCached(
-          CACHE_AGENDAMENTOS,
-          cached.filter((item) => item.id !== id),
-        );
-        return { queued: false };
-      }
-    } catch (error) {
-      if (!esperarNaFila(error)) throw error;
-    }
+  const envio = await excluirAgora({ entity: "agendamentos", recordId: id, userId, revisao: cached.find((item) => item.id === id)?.updated_at });
+  if (envio.gravado) {
+    await writeCached(
+      CACHE_AGENDAMENTOS,
+      cached.filter((item) => item.id !== id),
+    );
+    return { queued: false };
   }
 
-  await enqueue({ entity: "agendamentos", action: "delete", recordId: id, userId, ...(await baseDaFila("agendamentos", id, userId, cached.find((item) => item.id === id)?.updated_at)) });
+  await enqueue({ entity: "agendamentos", action: "delete", recordId: id, userId, ...envio.fila });
   await writeCached(
     CACHE_AGENDAMENTOS,
     cached.filter((item) => item.id !== id),
@@ -287,27 +275,15 @@ async function savePecaDireto(payload: PecaWrite) {
 async function deletePecaDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<Peca[]>(CACHE_PECAS)) ?? [];
-  if (!isOffline()) {
-    try {
-      const { error } = await supabase
-        .from("pecas")
-        .delete()
-        .eq("id", id)
-        .abortSignal(timeoutSignal());
-      if (error) {
-        if (!esperarNaFila(error)) throw error;
-      } else {
-        await writeCached(
-          CACHE_PECAS,
-          cached.filter((item) => item.id !== id),
-        );
-        return { queued: false };
-      }
-    } catch (error) {
-      if (!esperarNaFila(error)) throw error;
-    }
+  const envio = await excluirAgora({ entity: "pecas", recordId: id, userId, revisao: cached.find((item) => item.id === id)?.updated_at });
+  if (envio.gravado) {
+    await writeCached(
+      CACHE_PECAS,
+      cached.filter((item) => item.id !== id),
+    );
+    return { queued: false };
   }
-  await enqueue({ entity: "pecas", action: "delete", recordId: id, userId, ...(await baseDaFila("pecas", id, userId, cached.find((item) => item.id === id)?.updated_at)) });
+  await enqueue({ entity: "pecas", action: "delete", recordId: id, userId, ...envio.fila });
   await writeCached(
     CACHE_PECAS,
     cached.filter((item) => item.id !== id),
@@ -436,27 +412,16 @@ async function saveOrcamentoDireto(payload: OrcamentoWrite) {
 async function deleteOrcamentoDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<Orcamento[]>(CACHE_ORCAMENTOS)) ?? [];
-  if (!isOffline()) {
-    try {
-      const { error } = await supabase
-        .from("orcamentos")
-        .delete()
-        .eq("id", id)
-        .abortSignal(timeoutSignal());
-      if (error) {
-        if (!esperarNaFila(error)) throw error;
-      } else {
-        await writeCached(
-          CACHE_ORCAMENTOS,
-          cached.filter((item) => item.id !== id),
-        );
-        return { queued: false };
-      }
-    } catch (error) {
-      if (!esperarNaFila(error)) throw error;
-    }
+  const envio = await excluirAgora({ entity: "orcamentos", recordId: id, userId, revisao: cached.find((item) => item.id === id)?.updated_at });
+  if (envio.gravado) {
+    await writeCached(
+      CACHE_ORCAMENTOS,
+      cached.filter((item) => item.id !== id),
+    );
+    return { queued: false };
   }
-  await enqueue({ entity: "orcamentos", action: "delete", recordId: id, userId, ...(await baseDaFila("orcamentos", id, userId, cached.find((item) => item.id === id)?.updated_at)) });
+  await enqueue({ entity: "orcamentos", action: "delete", recordId: id, userId, ...envio.fila },
+    (item) => item.userId === userId && item.entity === "orcamento_itens" && item.payload?.["orcamento_id"] === id);
   await writeCached(
     CACHE_ORCAMENTOS,
     cached.filter((item) => item.id !== id),
@@ -592,27 +557,15 @@ async function saveRelatorioDireto(payload: RelatorioWrite) {
 async function deleteRelatorioDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<RelatorioSalvo[]>(CACHE_RELATORIOS)) ?? [];
-  if (!isOffline()) {
-    try {
-      const { error } = await supabase
-        .from("relatorios_salvos")
-        .delete()
-        .eq("id", id)
-        .abortSignal(timeoutSignal());
-      if (error) {
-        if (!esperarNaFila(error)) throw error;
-      } else {
-        await writeCached(
-          CACHE_RELATORIOS,
-          cached.filter((item) => item.id !== id),
-        );
-        return { queued: false };
-      }
-    } catch (error) {
-      if (!esperarNaFila(error)) throw error;
-    }
+  const envio = await excluirAgora({ entity: "relatorios_salvos", recordId: id, userId, revisao: cached.find((item) => item.id === id)?.updated_at });
+  if (envio.gravado) {
+    await writeCached(
+      CACHE_RELATORIOS,
+      cached.filter((item) => item.id !== id),
+    );
+    return { queued: false };
   }
-  await enqueue({ entity: "relatorios_salvos", action: "delete", recordId: id, userId, ...(await baseDaFila("relatorios_salvos", id, userId, cached.find((item) => item.id === id)?.updated_at)) });
+  await enqueue({ entity: "relatorios_salvos", action: "delete", recordId: id, userId, ...envio.fila });
   await writeCached(
     CACHE_RELATORIOS,
     cached.filter((item) => item.id !== id),
@@ -620,35 +573,23 @@ async function deleteRelatorioDireto(id: string) {
   return { queued: true };
 }
 
-async function deleteApontamentoDireto(id: string) {
+async function deleteApontamentoDireto(id: string, revisao?: string) {
   const userId = await requireUserId();
   const cached = (await readCached<ApontamentoComCliente[]>(CACHE_APONTAMENTOS)) ?? [];
   const cachedParts = (await readCached<ApontamentoPeca[]>(CACHE_APONTAMENTO_PECAS)) ?? [];
-  if (!isOffline()) {
-    try {
-      const { error } = await supabase
-        .from("apontamentos")
-        .delete()
-        .eq("id", id)
-        .abortSignal(timeoutSignal());
-      if (error) {
-        if (!esperarNaFila(error)) throw error;
-      } else {
-        await writeCached(
-          CACHE_APONTAMENTOS,
-          cached.filter((item) => item.id !== id),
-        );
-        await writeCached(
-          CACHE_APONTAMENTO_PECAS,
-          cachedParts.filter((item) => item.apontamento_id !== id),
-        );
-        return { queued: false };
-      }
-    } catch (error) {
-      if (!esperarNaFila(error)) throw error;
-    }
+  const envio = await excluirAgora({ entity: "apontamentos", recordId: id, userId, revisao: revisao ?? cached.find((item) => item.id === id)?.updated_at });
+  if (envio.gravado) {
+    await writeCached(
+      CACHE_APONTAMENTOS,
+      cached.filter((item) => item.id !== id),
+    );
+    await writeCached(
+      CACHE_APONTAMENTO_PECAS,
+      cachedParts.filter((item) => item.apontamento_id !== id),
+    );
+    return { queued: false };
   }
-  await enqueue({ entity: "apontamentos", action: "delete", recordId: id, userId, ...(await baseDaFila("apontamentos", id, userId, cached.find((item) => item.id === id)?.updated_at)) },
+  await enqueue({ entity: "apontamentos", action: "delete", recordId: id, userId, ...envio.fila },
     (item) => item.userId === userId && item.entity === "apontamento_pecas" && item.payload?.["apontamento_id"] === id);
   await writeCached(
     CACHE_APONTAMENTOS,
@@ -678,4 +619,4 @@ export const saveOrcamentoOffline = comFila("orcamentos", porId, saveOrcamentoDi
 export const deleteOrcamentoOffline = comFila("orcamentos", soId, deleteOrcamentoDireto, (item, id) => item.entity === "orcamento_itens" && item.payload?.["orcamento_id"] === id);
 export const saveRelatorioOffline = comFila("relatorios_salvos", porId, saveRelatorioDireto);
 export const deleteRelatorioOffline = comFila("relatorios_salvos", soId, deleteRelatorioDireto);
-export const deleteApontamentoOffline = comFila("apontamentos", soId, deleteApontamentoDireto, (item, id) => item.entity === "apontamento_pecas" && item.payload?.["apontamento_id"] === id);
+export const deleteApontamentoOffline = comFila("apontamentos", (id: string, _revisao?: string) => id, deleteApontamentoDireto, (item, id, _revisao) => item.entity === "apontamento_pecas" && item.payload?.["apontamento_id"] === id);

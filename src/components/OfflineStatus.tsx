@@ -343,7 +343,7 @@ export function OfflineStatus() {
                       </p>
                       {item.conflito ? (
                         <p className="mt-2 text-sm">
-                          Alteração deste aparelho: {new Date(item.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.{" "}
+                          {item.action === "delete" ? "Exclusão" : "Alteração"} deste aparelho: {new Date(item.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.{" "}
                           {item.conflito.tipo === "excluido" ? "Excluído" : "Versão mais recente"}: {new Date(item.conflito.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.
                         </p>
                       ) : null}
@@ -361,7 +361,7 @@ export function OfflineStatus() {
                           onClick={() => void retry(item)}
                         >
                           <RefreshCw className="mr-1 h-3.5 w-3.5" />
-                          {item.conflito ? "Usar a deste aparelho" : "Tentar"}
+                          {item.conflito ? (item.action === "delete" ? "Excluir mesmo assim" : "Usar a deste aparelho") : "Tentar"}
                         </Button>
                         <Button
                           type="button"

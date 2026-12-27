@@ -296,8 +296,8 @@ function RelatoriosSalvos() {
         (pdf) => {
           const novo = summary.status_relatorio === "pendente";
           toast("Este PDF foi enviado ao cliente?", { duration: 15_000, action: { label: novo ? "Marcar enviado" : "Guardar cópia", onClick: () => {
-            if (novo) saveStatusRelatorio.mutate({ item: summary, value: "aguardando_pagamento", pdf });
-            else guardarPdfEnviado(pdf, summary).then(() => toast.success("Cópia original guardada")).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Não foi possível guardar o PDF"));
+            if (novo) saveStatusRelatorio.mutate({ item: summary, value: "aguardando_pagamento", pdf, gerado: item });
+            else guardarPdfEnviado(pdf, item).then(() => toast.success("Cópia original guardada")).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Não foi possível guardar o PDF"));
           } } });
         },
       );
@@ -364,11 +364,12 @@ function RelatoriosSalvos() {
   });
 
   const saveStatusRelatorio = useMutation({
-    mutationFn: async ({ item, value, pdf }: { item: RelatorioResumo; value: StatusRelatorio; pdf?: File }) => {
+    mutationFn: async ({ item, value, pdf, gerado }: { item: RelatorioResumo; value: StatusRelatorio; pdf?: File; gerado?: RelatorioSalvo }) => {
       const completo = await fetchRelatorioSalvo(item.id);
+      // Number and total are the ones printed in this file, even if the report changed after it was made.
       // Only the file that really went to the customer is kept, and before the status changes. Never one generated again.
       if (pdf) {
-        try { await guardarPdfEnviado(pdf, completo); }
+        try { await guardarPdfEnviado(pdf, gerado ?? completo); }
         catch (error) { toast.warning(`O PDF original não foi guardado${error instanceof Error ? `: ${error.message}` : ""}`); }
       } else if (value === "aguardando_pagamento" && completo.status_relatorio === "pendente")
         toast.info("Marcado sem PDF guardado. Para guardar o que você enviou, toque em Histórico, neste relatório, e em Anexar PDF enviado.", { duration: 10_000 });

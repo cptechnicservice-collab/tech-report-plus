@@ -19,6 +19,7 @@ import { readCached, writeCached } from "@/lib/offline.cache";
 import { discardQueueItem, getOfflineQueueStatus, getQueueItems as fila, retryQueueItem } from "@/lib/offline.queue";
 import { deleteApontamentoOffline, saveApontamentoOffline as salvar, saveApontamentoPecasOffline as salvarPecas, saveClienteOffline } from "@/lib/offline.records";
 import { database } from "@/lib/offline.storage";
+import { esquecerRevisoes } from "@/lib/offline.enviar";
 import { syncOfflineQueue } from "@/lib/offline.sync";
 import { mesmoConteudo } from "@/lib/offline.versao";
 import { guardarPdfEnviado } from "@/lib/pdf-enviados";
@@ -40,7 +41,7 @@ const outroAparelho = (hora: string) => sql("UPDATE apontamentos SET trabalho_fi
 const peca = (n: number) => ({ id: id(n), apontamento_id: APONT, peca_id: null, descricao: `Peça ${n}`, codigo: "0007", unidade: "un", valor_unitario: 1, quantidade: 1, foto_data_url: null });
 
 beforeEach(async () => {
-  db = await criarBanco(); m.db = db; m.uid = CONTA; m.perder = 0; internet(true);
+  esquecerRevisoes(); db = await criarBanco(); m.db = db; m.uid = CONTA; m.perder = 0; internet(true);
   const local = await database(); await local.clear("queue"); await local.clear("cache");
   await sql("INSERT INTO clientes(id,user_id,nome) VALUES($1,$2,'HOMAG')", [CLIENTE, CONTA]);
 }, 30_000);
@@ -139,10 +140,12 @@ test("A5: recebimentos avulsos e lembretes também avisam sobre alteração em o
   expect((await fila()).map((item) => item.conflito?.tipo)).toEqual(["alterado", "alterado"]);
   expect([await sql("SELECT valor::int v FROM recebimentos_avulsos"), await sql("SELECT concluido FROM lembretes")]).toEqual([[{ v: 300 }], [{ concluido: false }]]);
 });
-test("A5: lista resumida não faz uma cópia antiga completa parecer atual", async () => {
+test("P2: lista resumida nunca mistura totais novos com cópias de outra versão", async () => {
   await writeCached("relatorios-salvos", [{ id: "r", total: 1, snapshot: [1], updated_at: "2026-12-01T00:00:00+00:00" }]);
   const [linha] = await mergeListCache("relatorios-salvos", "relatorios_salvos", [{ id: "r", total: 2, updated_at: "2026-12-02T00:00:00+00:00" } as { id: string; updated_at: string }]);
-  expect(linha).toMatchObject({ total: 2, updated_at: "2026-12-01T00:00:00+00:00" });
+  expect(linha).toEqual({ id: "r", total: 2, updated_at: "2026-12-02T00:00:00+00:00" });
+  await writeCached("relatorios-salvos", [{ id: "r", total: 2, snapshot: [1], updated_at: "2026-12-02T00:00:00+00:00" }]);
+  expect((await mergeListCache("relatorios-salvos", "relatorios_salvos", [linha!]))[0]).toMatchObject({ snapshot: [1] });
 });
 test("A6: rascunho pertence à conta; o antigo só é adotado quando identifica um registro", () => {
   const dados = new Map([[`cp-technic-draft:apontamento:${APONT}`, "antigo"], ["cp-technic-draft:apontamento:novo", "de quem?"]]);

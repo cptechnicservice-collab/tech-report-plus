@@ -1,7 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 import type { Entity, QueueItem } from "./offline.types";
-import { readCached, writeCached } from "./offline.cache";
 import { database } from "./offline.storage";
 import { esperarNaFila, isOffline, timeoutSignal } from "./offline.utils";
 import { mesmoConteudo } from "./offline.versao";
@@ -9,25 +8,36 @@ import { mesmoConteudo } from "./offline.versao";
 type Conflito = NonNullable<QueueItem["conflito"]>;
 type Resposta = { conflito: Conflito } | { em: string | null };
 /** What a change carries to the queue when it could not be sent now. */
-export type DadosFila = Pick<QueueItem, "base" | "tentado" | "conflito" | "forcar" | "attempts" | "lastError">;
+export type DadosFila = Pick<QueueItem, "base" | "desde" | "tentados" | "conflito" | "forcar" | "attempts" | "lastError">;
 
-const REVISOES = "revisoes-proprias";
-type Revisoes = Record<string, { em: string; de: string[] }>;
+/**
+ * What this open window itself wrote, so saving twice from the same screen is not a conflict.
+ * It lives in memory on purpose: another window with an older screen must still be asked.
+ */
+const revisoes = new Map<string, { em: string; de: string[] }>();
 /** Server revisions keep the time zone offset; times made on this device end in Z and are not revisions. */
 const doServidor = (valor?: string | null): valor is string => typeof valor === "string" && /[+-]\d{2}(:?\d{2})?$/.test(valor) && valor.includes("T");
 
-/** Remembers what this device itself wrote, so saving twice from the same screen is not a conflict. */
-async function anotarRevisao(recordId: string, em: string, anterior?: string) {
-  const revisoes = await readCached<Revisoes>(REVISOES) ?? {};
-  const { [recordId]: atual, ...outras } = revisoes;
+function anotarRevisao(recordId: string, em: string, anterior?: string) {
+  const atual = revisoes.get(recordId);
   const de = [...(atual?.de ?? []), ...(atual ? [atual.em] : []), ...(anterior ? [anterior] : [])].filter((valor, i, lista) => valor !== em && lista.indexOf(valor) === i).slice(-5);
-  await writeCached(REVISOES, Object.fromEntries([...Object.entries(outras).slice(-199), [recordId, { em, de }]]));
+  revisoes.set(recordId, { em, de });
 }
 
-async function revisaoDe(recordId: string, informada?: string | null): Promise<string | undefined> {
-  const propria = (await readCached<Revisoes>(REVISOES) ?? {})[recordId];
+/** Another account, or a record that no longer exists, starts clean. */
+export const esquecerRevisoes = (recordId?: string) => { if (recordId) revisoes.delete(recordId); else revisoes.clear(); };
+
+function revisaoDe(recordId: string, informada?: string | null): string | undefined {
+  const propria = revisoes.get(recordId);
   if (!doServidor(informada)) return propria?.em;
-  return propria?.de?.includes(informada) ? propria.em : informada;
+  return propria?.de.includes(informada) ? propria.em : informada;
+}
+
+const enviados = (item: Pick<QueueItem, "tentado" | "tentados">) => [...(item.tentados ?? []), ...(item.tentado ? [item.tentado] : [])];
+/** Keeps the last contents sent; only a confirmed answer removes them, together with the queued change. */
+export function lembrarEnvio(item: Pick<QueueItem, "tentado" | "tentados">, payload: Record<string, unknown>) {
+  const antes = enviados(item);
+  return { tentados: antes.some((outro) => mesmoConteudo(outro, payload) && mesmoConteudo(payload, outro)) ? antes : [...antes, payload].slice(-3) };
 }
 
 /** Never overwrites: a row created meanwhile by another device returns 23505. */
@@ -45,11 +55,16 @@ export async function paiNaFila(entity: "apontamentos" | "orcamentos", recordId:
   return Boolean(await naFila(entity, recordId, userId));
 }
 
-/** The server revision a queued change started from; a newer edit keeps the revision of the first one. */
-export async function baseDaFila(entity: Entity, recordId: string, userId: string, informada?: string | null): Promise<DadosFila> {
-  const pendente = await naFila(entity, recordId, userId);
-  const base = pendente ? pendente.base : await revisaoDe(recordId, informada);
-  return base ? { base } : {};
+/** Where a change starts from. A newer edit keeps the revision, or at least the moment, of the first one. */
+async function origem(op: { entity: Entity; recordId: string; userId: string; revisao?: string | null | undefined }) {
+  const pendente = await naFila(op.entity, op.recordId, op.userId);
+  const base = pendente ? pendente.base : revisaoDe(op.recordId, op.revisao);
+  const tentados = pendente ? enviados(pendente) : [];
+  const fila: DadosFila = {
+    ...(base ? { base } : {}), ...(pendente && !base ? { desde: pendente.desde ?? pendente.createdAt } : {}),
+    ...(pendente?.forcar ? { forcar: true } : {}), ...(tentados.length > 0 ? { tentados } : {}),
+  };
+  return { pendente, base, fila };
 }
 
 export const marcarConflito = (conflito: Conflito, tentativas = 0) => ({ conflito, attempts: Math.max(3, tentativas), lastError: conflito.tipo === "excluido"
@@ -59,7 +74,8 @@ export const marcarConflito = (conflito: Conflito, tentativas = 0) => ({ conflit
  * Writes one change only if the server row is still the one it was based on, so an edit made on another
  * device is never overwritten without the user choosing it. Without a base (older queue items) the clock decides.
  */
-export async function enviarOperacao(item: Pick<QueueItem, "entity" | "action" | "recordId" | "payload" | "userId" | "createdAt" | "base" | "tentado" | "forcar">): Promise<Resposta> {
+export async function enviarOperacao(item: Pick<QueueItem, "entity" | "action" | "recordId" | "payload" | "userId" | "createdAt" | "base" | "desde" | "tentado" | "tentados" | "forcar">, antesDeGravar: () => Promise<unknown> = async () => {}): Promise<Resposta> {
+  const inicio = item.desde ?? item.createdAt;
   // Every synced table has id, user_id and updated_at; one table type keeps the calls checked.
   const tabela = item.entity as "clientes";
   const [chave, valor] = item.entity === "dados_empresa" ? ["user_id", item.userId] as const : ["id", item.recordId] as const;
@@ -69,11 +85,12 @@ export async function enviarOperacao(item: Pick<QueueItem, "entity" | "action" |
     const { data, error } = await alvo.eq(chave, valor).eq("updated_at", revisao).select("id,updated_at").abortSignal(timeoutSignal());
     if (error) throw error;
     if (!data[0]) return undefined;
-    if (item.action === "delete") return null;
-    await anotarRevisao(item.recordId, data[0].updated_at, revisao);
+    if (item.action === "delete") { esquecerRevisoes(item.recordId); return null; }
+    anotarRevisao(item.recordId, data[0].updated_at, revisao);
     return data[0].updated_at;
   };
-  if (item.base && !item.forcar && item.action === "upsert") {
+  if (item.action === "upsert") await antesDeGravar();
+  if (item.base && !item.forcar) {
     const em = await gravar(item.base);
     if (em !== undefined) return { em };
   }
@@ -86,18 +103,18 @@ export async function enviarOperacao(item: Pick<QueueItem, "entity" | "action" |
         const { data: exclusao, error: erroExclusao } = await supabase.from("registros_versoes").select("created_at").eq("registro_id", item.recordId).eq("operacao", "delete")
           .order("created_at", { ascending: false }).limit(1).abortSignal(timeoutSignal()).maybeSingle();
         if (erroExclusao) throw erroExclusao;
-        if (item.base || (exclusao && Date.parse(exclusao.created_at) > item.createdAt)) return { conflito: { em: exclusao?.created_at ?? new Date().toISOString(), tipo: "excluido" } };
+        if (item.base || (exclusao && Date.parse(exclusao.created_at) > inicio)) return { conflito: { em: exclusao?.created_at ?? new Date().toISOString(), tipo: "excluido" } };
       }
       const { data: novo, error: erroNovo } = await criar(item.entity, payload);
       // Another device created it between the reading and this write: read again and compare.
       if (erroNovo?.code === "23505" && tentativa < 2) continue;
       if (erroNovo) throw erroNovo;
-      if (novo[0]) await anotarRevisao(item.recordId, novo[0].updated_at);
+      if (novo[0]) anotarRevisao(item.recordId, novo[0].updated_at);
       return { em: novo[0]?.updated_at ?? null };
     }
-    if (item.action === "upsert" && mesmoConteudo(payload, atual)) { await anotarRevisao(item.recordId, atual.updated_at, item.base); return { em: atual.updated_at }; }
-    const daqui = item.forcar || (item.tentado && mesmoConteudo(item.tentado, atual));
-    if (!daqui && (item.base ? atual.updated_at !== item.base : Date.parse(atual.updated_at) > item.createdAt)) return { conflito: { em: atual.updated_at, tipo: "alterado" } };
+    if (item.action === "upsert" && mesmoConteudo(payload, atual)) { anotarRevisao(item.recordId, atual.updated_at, item.base); return { em: atual.updated_at }; }
+    const daqui = item.forcar || enviados(item).some((conteudo) => mesmoConteudo(conteudo, atual));
+    if (!daqui && (item.base ? atual.updated_at !== item.base : Date.parse(atual.updated_at) > inicio)) return { conflito: { em: atual.updated_at, tipo: "alterado" } };
     const em = await gravar(atual.updated_at);
     if (em !== undefined) return { em };
   }
@@ -106,16 +123,14 @@ export async function enviarOperacao(item: Pick<QueueItem, "entity" | "action" |
 
 /** Direct save. When it cannot be sent now, `fila` tells how the change must wait. */
 export async function gravarAgora(op: { entity: Entity; recordId: string; payload: Record<string, unknown>; userId: string; revisao?: string | null | undefined; soFila?: boolean }): Promise<{ gravado: true; em?: string } | { gravado: false; fila: DadosFila }> {
-  const pendente = await naFila(op.entity, op.recordId, op.userId);
-  const base = pendente ? pendente.base : await revisaoDe(op.recordId, op.revisao);
-  const fila: DadosFila = { ...(base ? { base } : {}), ...(pendente?.forcar ? { forcar: true } : {}), ...(pendente?.tentado ? { tentado: pendente.tentado } : {}) };
+  const { pendente, base, fila } = await origem(op);
   if (pendente?.conflito) return { gravado: false, fila: { ...fila, ...marcarConflito(pendente.conflito) } };
   if (isOffline() || op.soFila) return { gravado: false, fila };
   try {
     if (!pendente && !base) {
       // A new record is only inserted: if it already exists, the comparison below decides.
       const { data, error } = await criar(op.entity, op.payload);
-      if (!error) { const em = data?.[0]?.updated_at; if (em) await anotarRevisao(op.recordId, em); return { gravado: true, ...(em ? { em } : {}) }; }
+      if (!error) { const em = data?.[0]?.updated_at; if (em) anotarRevisao(op.recordId, em); return { gravado: true, ...(em ? { em } : {}) }; }
       if (error.code !== "23505") throw error;
     }
     const resposta = await enviarOperacao({ entity: op.entity, action: "upsert", recordId: op.recordId, payload: op.payload, userId: op.userId, createdAt: pendente?.createdAt ?? (op.revisao ? Date.now() : 0), ...fila });
@@ -123,6 +138,25 @@ export async function gravarAgora(op: { entity: Entity; recordId: string; payloa
     return { gravado: true, ...(resposta.em ? { em: resposta.em } : {}) };
   } catch (error) {
     if (!esperarNaFila(error)) throw error;
-    return { gravado: false, fila: { ...fila, tentado: op.payload } };
+    return { gravado: false, fila: { ...fila, ...lembrarEnvio(fila, op.payload) } };
+  }
+}
+
+/** Direct delete, only while the server still has the version shown on this device. */
+export async function excluirAgora(op: { entity: Entity; recordId: string; userId: string; revisao?: string | null | undefined }): Promise<{ gravado: true } | { gravado: false; fila: DadosFila }> {
+  const { pendente, base, fila } = await origem(op);
+  if (isOffline()) return { gravado: false, fila };
+  try {
+    if (!pendente && !base) {
+      const { error } = await supabase.from(op.entity as "clientes").delete().eq("id", op.recordId).abortSignal(timeoutSignal());
+      if (error) throw error;
+      esquecerRevisoes(op.recordId);
+      return { gravado: true };
+    }
+    const resposta = await enviarOperacao({ entity: op.entity, action: "delete", recordId: op.recordId, userId: op.userId, createdAt: pendente?.createdAt ?? Date.now(), ...fila });
+    return "conflito" in resposta ? { gravado: false, fila: { ...fila, ...marcarConflito(resposta.conflito) } } : { gravado: true };
+  } catch (error) {
+    if (!esperarNaFila(error)) throw error;
+    return { gravado: false, fila };
   }
 }

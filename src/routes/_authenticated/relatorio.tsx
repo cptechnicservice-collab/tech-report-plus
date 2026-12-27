@@ -159,12 +159,18 @@ function Relatorio() {
   const { data: apontamentoPecas = [] } = useQuery({ queryKey: ["apontamento-pecas"], queryFn: fetchApontamentoPecas });
   const { data: relatoriosComApontamentos = [], isFetched: vinculosCarregados } = useQuery({ queryKey: ["relatorios-apontamentos"], queryFn: fetchRelatoriosComApontamentos, networkMode: "always" });
   const vinculosRelatorios = useMemo(() => apontamentosEmRelatorios(relatoriosComApontamentos), [relatoriosComApontamentos]);
-  const { data: relatorioSalvo } = useQuery({
+  const { data: relatorioCarregado, isFetching: lendoRelatorio } = useQuery({
     queryKey: ["relatorio-completo", search.relatorio],
     queryFn: () => { if (!search.relatorio) throw new Error("Relatório não encontrado"); return fetchRelatorioSalvo(search.relatorio); },
     enabled: Boolean(search.relatorio), meta: { heavy: true }, networkMode: "always",
   });
+  // The edit starts from one version and stays on it; a newer one only raises a warning.
+  const [relatorioAberto, setRelatorioAberto] = useState<RelatorioSalvo | null>(null);
+  useEffect(() => { if (relatorioCarregado && !lendoRelatorio) setRelatorioAberto((atual) => atual?.id === relatorioCarregado.id ? atual : relatorioCarregado); }, [relatorioCarregado, lendoRelatorio]);
+  const relatorioSalvo = relatorioAberto?.id === search.relatorio ? relatorioAberto : undefined;
   const relatorioEmEdicao = previaAtualizada?.id === search.relatorio ? previaAtualizada : relatorioSalvo;
+  const mudouFora = Boolean(relatorioEmEdicao && relatorioCarregado?.id === relatorioEmEdicao.id && !lendoRelatorio && !relatorioEmEdicao.updated_at.endsWith("Z") && relatorioCarregado.updated_at !== relatorioEmEdicao.updated_at);
+  useEffect(() => { if (mudouFora) toast.warning("Este relatório mudou em outro aparelho. Volte e abra de novo para ver a versão nova.", { duration: 10_000 }); }, [mudouFora]);
   const apontamentosDisponiveis = relatorioEmEdicao?.apontamentos_snapshot ?? apontamentos;
   const valoresDisponiveis = relatorioEmEdicao?.valores_snapshot ?? valores;
   const temTabelaCliente = Boolean(clienteId && (relatorioEmEdicao && usarValoresAtuais ? valores : valoresDisponiveis).some((valor) => valor.cliente_id === clienteId));
@@ -360,6 +366,7 @@ function Relatorio() {
 
   const save = useMutation({
     mutationFn: async () => {
+      if (search.relatorio && !relatorioEmEdicao) throw new Error("O relatório ainda está carregando. Tente de novo em instantes.");
       const cliente = relatorioEmEdicao?.cliente_snapshot ?? clientes.find((item) => item.id === clienteId);
       if (!cliente || clienteId === "all" || !inicio || !fim || invalidPeriod || (filtrados.length === 0 && !relatorioEmEdicao)) throw new Error("Selecione um cliente com apontamentos no período.");
       if (!pecasValidas) throw new Error("Informe uma quantidade maior que zero para cada peça.");

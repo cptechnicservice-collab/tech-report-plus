@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { formatDateBR, normalizeSearchText } from "@/lib/apontamentos";
 import { formatCurrency } from "@/lib/financeiro";
 import { deleteOrcamentoOffline, saveOrcamentoOffline, saveRelatorioOffline } from "@/lib/offline";
-import { corrigirFinanceiroDoOrcamento, financeiroDoOrcamento, fetchOrcamentos, fetchOrcamento, proximoNumeroOrcamento, type OrcamentoStatus } from "@/lib/orcamentos";
+import { financeiroDoOrcamento, fetchOrcamentos, fetchOrcamento, proximoNumeroOrcamento, type OrcamentoStatus } from "@/lib/orcamentos";
 import { nomeCurto } from "@/lib/pendencias";
 import { generateQuotePdf } from "@/lib/pdf-report";
 import { fetchPecas, fetchPeca } from "@/lib/pecas";
@@ -76,12 +76,7 @@ function OrcamentosPage() {
       const existing = relatorios.find((report) => report.source_orcamento_id === item.id);
       if (existing) {
         const complete = await fetchRelatorioSalvo(existing.id);
-        const atual = complete.financeiro_snapshot;
-        if (atual.horasTrabalhadas === 0 && atual.horasViagem === 0 && atual.km === 0) {
-          const source = await withCatalogPhotos(item);
-          const result = await saveRelatorioOffline(corrigirFinanceiroDoOrcamento(complete, source.itens));
-          return { existing: true, result };
-        }
+        // A saved report is only opened; its values never follow later changes of the quote.
         return { existing: true, result: { record: complete, queued: false } };
       }
       const source = await withCatalogPhotos(item);

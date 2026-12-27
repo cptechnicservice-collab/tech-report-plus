@@ -92,6 +92,7 @@ function BackupPage() {
       </form> : null}
       {abrir.data ? <div role="status" className="space-y-3">
         <p className="text-sm">{abrir.data.backup.geradoEm ? `Backup de ${new Date(abrir.data.backup.geradoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. ` : ""}{faltando.length + arquivos + avulsos.length === 0 ? "Não falta nada: tudo o que está no backup continua no app." : "Faltam no app:"}</p>
+        {abrir.data.backup.pdfsPendentes > 0 ? <p className="text-sm text-warning-foreground">Quando este backup foi feito, {abrir.data.backup.pdfsPendentes} PDF(s) enviados ainda não estavam nele.</p> : null}
         {faltando.map((item) => PAI[item.tabela] ? <p key={item.tabela} className="text-xs text-muted-foreground">{ROTULO_TABELA[item.tabela]}: {item.ausentes.length} (voltam junto)</p>
           : <label key={item.tabela} className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm"><Checkbox className={`mt-0.5 ${caixa}`} checked={escolhidas.has(item.tabela)} onCheckedChange={() => alternar(item.tabela)} /><span className="min-w-0"><span className="block font-semibold">{ROTULO_TABELA[item.tabela]}: {item.ausentes.length}</span><span className="mt-1 block break-words text-xs text-muted-foreground">{item.nomes.slice(0, 5).join("; ")}{item.nomes.length > 5 ? `; e mais ${item.nomes.length - 5}` : ""}</span></span></label>)}
         {arquivos > 0 ? <p className="rounded-xl border border-border p-3 text-sm font-semibold">Fotos e comprovantes: {arquivos}</p> : null}

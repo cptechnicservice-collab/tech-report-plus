@@ -35,12 +35,14 @@ export function useFormDraft<T>({ key, value, restore, enabled = true, revisao =
       return;
     }
     try {
-      adotarRascunhoAntigo(window.localStorage, uid, key);
+      // A draft without an owner is only taken when the record it names was opened by this account.
+      if (revisao) adotarRascunhoAntigo(window.localStorage, uid, key);
       const saved = window.localStorage.getItem(storageKey);
       if (saved && saved !== startingValue) {
         restoreRef.current(JSON.parse(saved) as T);
-        setBase(window.localStorage.getItem(revisionKey) ?? revisao ?? null);
-        toast.info("Rascunho recuperado", {
+        const origem = window.localStorage.getItem(revisionKey);
+        setBase(origem ?? revisao ?? null);
+        toast.info(revisao && !origem ? "Rascunho antigo recuperado. Confira tudo antes de salvar." : "Rascunho recuperado", {
           action: { label: "Descartar", onClick: () => { remover(); setBase(revisao ?? null); restoreRef.current(JSON.parse(startingValue) as T); } },
         });
       }

@@ -435,7 +435,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
   const excluir = useMutation({
     mutationFn: async () => {
       if (!apontamento) return;
-      return deleteApontamentoOffline(apontamento.id);
+      return deleteApontamentoOffline(apontamento.id, revisao);
     },
     onSuccess: (result) => {
       clearDraft();

@@ -14,6 +14,7 @@ vi.mock("@/lib/auth-session", () => ({ activeAppUserId: async () => CONTA }));
 import { deleteApontamentoOffline, saveClienteOffline, saveApontamentoOffline, saveApontamentoPecasOffline, saveOrcamentoOffline } from "@/lib/offline.records";
 import { discardQueueItem, enqueue, getOfflineQueueStatus, getQueueItems, retryQueueItem } from "@/lib/offline.queue";
 import { database } from "@/lib/offline.storage";
+import { esquecerRevisoes } from "@/lib/offline.enviar";
 import { syncOfflineQueue } from "@/lib/offline.sync";
 import { mesmoConteudo } from "@/lib/offline.versao";
 
@@ -28,7 +29,7 @@ const peca = (n: number) => ({ id: id(n), apontamento_id: APONT, peca_id: null, 
 const pausa = () => new Promise((resolver) => setTimeout(resolver, 15));
 
 beforeEach(async () => {
-  db = await criarBanco(); m.db = db; m.falha = null; internet(true);
+  esquecerRevisoes(); db = await criarBanco(); m.db = db; m.falha = null; internet(true);
   const fila = await database(); await fila.clear("queue"); await fila.clear("cache");
   await sql("INSERT INTO clientes(id,user_id,nome) VALUES($1,$2,'HOMAG')", [CLIENTE, CONTA]);
 }, 30_000);

@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
 import { beforeEach, expect, test, vi } from "vitest";
-const m = vi.hoisted(() => ({ from: vi.fn(), salvar: vi.fn(), inserir: vi.fn(), existentes: [] as unknown[] }));
+const m = vi.hoisted(() => ({ from: vi.fn(), salvar: vi.fn(), inserir: vi.fn(), existentes: [] as unknown[], uid: "conta" }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: m.from } }));
-vi.mock("@/lib/auth-session", () => ({ activeAppUserId: async () => "conta" }));
+vi.mock("@/lib/auth-session", () => ({ activeAppUserId: async () => m.uid }));
 vi.mock("@/lib/arquivos", () => ({ salvarArquivo: m.salvar, hashArquivo: async () => "a".repeat(64) }));
 import { lerPdfsPendentes } from "@/lib/offline.pdfs";
 import { getOfflineQueueStatus } from "@/lib/offline.queue";
@@ -12,8 +12,8 @@ import { enviarPdfsPendentes, guardarPdfEnviado } from "@/lib/pdf-enviados";
 const pdf = () => new Blob(["%PDF-1.7"]);
 const internet = (onLine: boolean) => vi.stubGlobal("navigator", { onLine });
 beforeEach(async () => {
-  await (await database()).clear("cache"); vi.resetAllMocks(); m.existentes = [];
-  const consulta = { select: () => consulta, eq: () => consulta, limit: async () => ({ data: m.existentes, error: null }), insert: m.inserir };
+  await (await database()).clear("cache"); vi.resetAllMocks(); m.existentes = []; m.uid = "conta";
+  const consulta = { select: () => consulta, eq: () => consulta, limit: () => ({ abortSignal: async () => ({ data: m.existentes, error: null }) }), insert: (linha: unknown) => ({ abortSignal: async () => m.inserir(linha) }) };
   m.from.mockReturnValue(consulta); m.inserir.mockResolvedValue({ error: null }); m.salvar.mockResolvedValue("storage:arquivos/conta/relatorios-enviados/a.pdf");
 });
 test("PDF enviado fica no aparelho sem internet, conta como pendente e sobe uma única vez", async () => {
@@ -36,4 +36,9 @@ test("arquivo que já subiu não é enviado de novo quando só o registro falhou
   internet(false); await Promise.all(["a", "b"].map((id) => guardarPdfEnviado(pdf(), { id, total_geral: 1 }, "anexado")));
   expect((await lerPdfsPendentes()).map((item) => item.relatorioId).sort()).toEqual(["a", "b"]);
   await expect(guardarPdfEnviado(new Blob(["foto"]), { id: "r", total_geral: 1 })).rejects.toThrow("não é um PDF");
+});
+test("PDF lido enquanto a conta muda fica com a conta que o enviou", async () => {
+  internet(false); const lento = { size: 8, arrayBuffer: async () => { m.uid = "outra"; return new TextEncoder().encode("%PDF-1.7").buffer; } } as unknown as Blob;
+  await guardarPdfEnviado(lento, { id: "r", total_geral: 1 });
+  expect([(await lerPdfsPendentes("conta")).length, (await lerPdfsPendentes()).length]).toEqual([1, 0]);
 });

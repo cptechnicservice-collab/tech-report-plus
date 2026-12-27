@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
+import { mergeListCache } from "@/lib/list-cache";
+import { offlineCacheKeys, readCached } from "@/lib/offline";
 
 export type ApontamentoPeca = {
   id: string;
@@ -28,7 +29,6 @@ export async function fetchApontamentoPecas(): Promise<ApontamentoPeca[]> {
     throw error;
   }
 
-  const result = (data ?? []) as ApontamentoPeca[];
-  await writeCached(offlineCacheKeys.apontamentoPecas, result);
-  return result;
+  // Parts still waiting to be sent stay visible.
+  return mergeListCache(offlineCacheKeys.apontamentoPecas, "apontamento_pecas", (data ?? []) as ApontamentoPeca[]);
 }

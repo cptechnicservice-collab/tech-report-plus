@@ -10,9 +10,8 @@ export async function mergeListCache<T extends { id: string; updated_at?: string
   const byId = new Map(cached.map((row) => [row.id, row]));
   const merged = rows.filter((row) => !pendingIds.has(row.id)).map((row) => {
     const antigo = byId.get(row.id);
-    // Fields the list does not bring (snapshots, photo) are still from the older revision: a later save must be compared with it.
-    const parcial = antigo?.updated_at && Object.keys(antigo).some((campo) => !(campo in row));
-    return { ...antigo, ...row, ...(parcial ? { updated_at: antigo.updated_at } : {}) };
+    // Snapshots of another revision are never mixed with the new totals: the complete record is read again when opened.
+    return antigo?.updated_at && row.updated_at && antigo.updated_at !== row.updated_at ? row : { ...antigo, ...row };
   });
   merged.push(...cached.filter((row) => pending.some((op) => op.recordId === row.id && op.action === "upsert")));
   await writeCached(key, merged);

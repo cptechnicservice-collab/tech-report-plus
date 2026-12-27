@@ -15,7 +15,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   storage: { from: () => ({ upload: m.upload, list: m.listar }) },
 } }));
 vi.mock("@/lib/auth-session", () => ({ activeAppUserId: async () => m.uid }));
-vi.mock("@/lib/arquivos", () => ({ obterArquivoDataUrl: m.foto }));
+vi.mock("@/lib/arquivos", () => ({ obterArquivoDataUrl: m.foto, hashArquivo: async () => "a".repeat(64) }));
 vi.mock("@/lib/offline.queue", () => ({
   pendingCount: async () => m.pendentes, isRecordPending: async (tabela: string, id: string) => m.fila.has(`${tabela}:${id}`),
   requireUserId: async () => m.uid, enqueue: vi.fn(), getQueueItems: async () => [],
