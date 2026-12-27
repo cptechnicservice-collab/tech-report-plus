@@ -306,3 +306,8 @@
 ## Auditoria de 27/12
 - [x] Aplicar arquivos, script e migração 0043 autorizada, com tipos e histórico gerados.
 - [x] 403 testes aprovados em 55 arquivos; verificação automática de tipos sem erros e compilação concluída com código 0. Apenas a referência da Lixeira no script foi ajustada; sem publicar.
+
+## Gestão de assistência técnica — consultas
+- [x] Desempenho empresarial: competência, caixa, saldo, horas, evolução e ranking derivados dos dados salvos, sem escrita ou recálculo de relatórios.
+- [x] Histórico técnico por máquina: pagador, local, série, atendimentos, peças, anexos sob demanda e relatórios relacionados; registros sem série permanecem separados.
+- [ ] Próximas fases aguardam aprovação: cadastro explícito de máquinas, aceite manuscrito opcional por versão, cobranças dentro do app, descrição técnica estruturada/ditado do teclado, quilometragem assistida e validação física no iPhone; qualquer mudança de dados ou políticas será explicada antes de executar.

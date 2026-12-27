@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Building2, CalendarDays, ChartPie, CircleDollarSign, ClipboardList, Database, FileClock, HandCoins, HardDriveDownload, Image, LogOut, Package, SunMoon, Trash2, UserCog, Users } from "lucide-react";
+import { Building2, CalendarDays, ChartNoAxesCombined, ChartPie, CircleDollarSign, ClipboardList, Database, FileClock, HandCoins, HardDriveDownload, Image, LogOut, Package, SunMoon, Trash2, UserCog, Users, Wrench } from "lucide-react";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { lerAparencia, salvarAparencia, type Aparencia } from "@/lib/aparencia";
 import { getOfflineQueueStatus, subscribeOfflineStatus } from "@/lib/offline";
@@ -12,8 +12,10 @@ const GRUPOS = [
     { to: "/clientes", label: "Clientes", icon: Users },
     { to: "/pecas", label: "Peças", icon: Package },
     { to: "/resumos", label: "Resumos", icon: ChartPie },
+    { to: "/maquinas", label: "Máquinas", icon: Wrench },
   ] },
   { titulo: "Financeiro", itens: [
+    { to: "/desempenho", label: "Desempenho", icon: ChartNoAxesCombined },
     { to: "/valores", label: "Valores", icon: CircleDollarSign },
     { to: "/orcamentos", label: "Orçamentos", icon: ClipboardList },
     { to: "/orcamentos-nao-confirmados", label: "Não confirmados", icon: FileClock },

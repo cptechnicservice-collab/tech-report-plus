@@ -9,6 +9,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarClock,
+  ChartNoAxesCombined,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -245,6 +246,20 @@ function Resumos() {
           <span className="block text-xs text-muted-foreground">
             Quanto entra em cada mês, por parcela
           </span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+      </Link>
+
+      <Link
+        to="/desempenho"
+        className="press ios-group flex min-h-16 items-center gap-4 p-4"
+      >
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-icon-bg text-primary">
+          <ChartNoAxesCombined className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Desempenho empresarial</span>
+          <span className="block text-xs text-muted-foreground">Competência, caixa, horas e clientes</span>
         </span>
         <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
       </Link>

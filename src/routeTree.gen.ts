@@ -18,9 +18,11 @@ import { Route as AuthenticatedAgendaRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedBackupRouteImport } from './routes/_authenticated/backup'
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
 import { Route as AuthenticatedDadosEmpresaRouteImport } from './routes/_authenticated/dados-empresa'
+import { Route as AuthenticatedDesempenhoRouteImport } from './routes/_authenticated/desempenho'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
 import { Route as AuthenticatedLixeiraRouteImport } from './routes/_authenticated/lixeira'
 import { Route as AuthenticatedMaisRouteImport } from './routes/_authenticated/mais'
+import { Route as AuthenticatedMaquinasRouteImport } from './routes/_authenticated/maquinas'
 import { Route as AuthenticatedNovoRouteImport } from './routes/_authenticated/novo'
 import { Route as AuthenticatedOrcamentoRouteImport } from './routes/_authenticated/orcamento'
 import { Route as AuthenticatedOrcamentoHorasRouteImport } from './routes/_authenticated/orcamento-horas'
@@ -84,6 +86,11 @@ const AuthenticatedDadosEmpresaRoute =
     path: '/dados-empresa',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedDesempenhoRoute = AuthenticatedDesempenhoRouteImport.update({
+  id: '/desempenho',
+  path: '/desempenho',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedHistoricoRoute = AuthenticatedHistoricoRouteImport.update({
   id: '/historico',
   path: '/historico',
@@ -97,6 +104,11 @@ const AuthenticatedLixeiraRoute = AuthenticatedLixeiraRouteImport.update({
 const AuthenticatedMaisRoute = AuthenticatedMaisRouteImport.update({
   id: '/mais',
   path: '/mais',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedMaquinasRoute = AuthenticatedMaquinasRouteImport.update({
+  id: '/maquinas',
+  path: '/maquinas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedNovoRoute = AuthenticatedNovoRouteImport.update({
@@ -202,9 +214,11 @@ export interface FileRoutesByFullPath {
   '/backup': typeof AuthenticatedBackupRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/dados-empresa': typeof AuthenticatedDadosEmpresaRoute
+  '/desempenho': typeof AuthenticatedDesempenhoRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/lixeira': typeof AuthenticatedLixeiraRoute
   '/mais': typeof AuthenticatedMaisRoute
+  '/maquinas': typeof AuthenticatedMaquinasRoute
   '/novo': typeof AuthenticatedNovoRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
   '/orcamento-horas': typeof AuthenticatedOrcamentoHorasRoute
@@ -232,9 +246,11 @@ export interface FileRoutesByTo {
   '/backup': typeof AuthenticatedBackupRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/dados-empresa': typeof AuthenticatedDadosEmpresaRoute
+  '/desempenho': typeof AuthenticatedDesempenhoRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/lixeira': typeof AuthenticatedLixeiraRoute
   '/mais': typeof AuthenticatedMaisRoute
+  '/maquinas': typeof AuthenticatedMaquinasRoute
   '/novo': typeof AuthenticatedNovoRoute
   '/orcamento': typeof AuthenticatedOrcamentoRoute
   '/orcamento-horas': typeof AuthenticatedOrcamentoHorasRoute
@@ -264,9 +280,11 @@ export interface FileRoutesById {
   '/_authenticated/backup': typeof AuthenticatedBackupRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
   '/_authenticated/dados-empresa': typeof AuthenticatedDadosEmpresaRoute
+  '/_authenticated/desempenho': typeof AuthenticatedDesempenhoRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
   '/_authenticated/lixeira': typeof AuthenticatedLixeiraRoute
   '/_authenticated/mais': typeof AuthenticatedMaisRoute
+  '/_authenticated/maquinas': typeof AuthenticatedMaquinasRoute
   '/_authenticated/novo': typeof AuthenticatedNovoRoute
   '/_authenticated/orcamento': typeof AuthenticatedOrcamentoRoute
   '/_authenticated/orcamento-horas': typeof AuthenticatedOrcamentoHorasRoute
@@ -296,9 +314,11 @@ export interface FileRouteTypes {
     | '/backup'
     | '/clientes'
     | '/dados-empresa'
+    | '/desempenho'
     | '/historico'
     | '/lixeira'
     | '/mais'
+    | '/maquinas'
     | '/novo'
     | '/orcamento'
     | '/orcamento-horas'
@@ -326,9 +346,11 @@ export interface FileRouteTypes {
     | '/backup'
     | '/clientes'
     | '/dados-empresa'
+    | '/desempenho'
     | '/historico'
     | '/lixeira'
     | '/mais'
+    | '/maquinas'
     | '/novo'
     | '/orcamento'
     | '/orcamento-horas'
@@ -357,9 +379,11 @@ export interface FileRouteTypes {
     | '/_authenticated/backup'
     | '/_authenticated/clientes'
     | '/_authenticated/dados-empresa'
+    | '/_authenticated/desempenho'
     | '/_authenticated/historico'
     | '/_authenticated/lixeira'
     | '/_authenticated/mais'
+    | '/_authenticated/maquinas'
     | '/_authenticated/novo'
     | '/_authenticated/orcamento'
     | '/_authenticated/orcamento-horas'
@@ -452,6 +476,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDadosEmpresaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/desempenho': {
+      id: '/_authenticated/desempenho'
+      path: '/desempenho'
+      fullPath: '/desempenho'
+      preLoaderRoute: typeof AuthenticatedDesempenhoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/historico': {
       id: '/_authenticated/historico'
       path: '/historico'
@@ -471,6 +502,13 @@ declare module '@tanstack/react-router' {
       path: '/mais'
       fullPath: '/mais'
       preLoaderRoute: typeof AuthenticatedMaisRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/maquinas': {
+      id: '/_authenticated/maquinas'
+      path: '/maquinas'
+      fullPath: '/maquinas'
+      preLoaderRoute: typeof AuthenticatedMaquinasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/novo': {
@@ -600,9 +638,11 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedBackupRoute: typeof AuthenticatedBackupRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
   AuthenticatedDadosEmpresaRoute: typeof AuthenticatedDadosEmpresaRoute
+  AuthenticatedDesempenhoRoute: typeof AuthenticatedDesempenhoRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
   AuthenticatedLixeiraRoute: typeof AuthenticatedLixeiraRoute
   AuthenticatedMaisRoute: typeof AuthenticatedMaisRoute
+  AuthenticatedMaquinasRoute: typeof AuthenticatedMaquinasRoute
   AuthenticatedNovoRoute: typeof AuthenticatedNovoRoute
   AuthenticatedOrcamentoRoute: typeof AuthenticatedOrcamentoRoute
   AuthenticatedOrcamentoHorasRoute: typeof AuthenticatedOrcamentoHorasRoute
@@ -627,9 +667,11 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBackupRoute: AuthenticatedBackupRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
   AuthenticatedDadosEmpresaRoute: AuthenticatedDadosEmpresaRoute,
+  AuthenticatedDesempenhoRoute: AuthenticatedDesempenhoRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
   AuthenticatedLixeiraRoute: AuthenticatedLixeiraRoute,
   AuthenticatedMaisRoute: AuthenticatedMaisRoute,
+  AuthenticatedMaquinasRoute: AuthenticatedMaquinasRoute,
   AuthenticatedNovoRoute: AuthenticatedNovoRoute,
   AuthenticatedOrcamentoRoute: AuthenticatedOrcamentoRoute,
   AuthenticatedOrcamentoHorasRoute: AuthenticatedOrcamentoHorasRoute,

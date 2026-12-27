@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, MapPin, MessageCircle, Package, Pencil, Phone, Plus, Search, type LucideIcon } from "lucide-react";
+import { ChevronRight, MapPin, MessageCircle, Package, Pencil, Phone, Plus, Search, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { CnpjInput } from "@/components/CnpjInput";
@@ -258,6 +258,7 @@ function Clientes() {
               <Button variant="outline" className="h-12 rounded-xl" onClick={() => { setAberto(null); setEtiquetaId(cliente.id); }}><Package className="h-5 w-5" />Etiqueta</Button>
               <Button variant="outline" className="h-12 rounded-xl" onClick={() => editar(cliente)}><Pencil className="h-5 w-5" />Editar</Button>
             </div>
+            <Button asChild variant="ghost" className="h-11 w-full rounded-xl"><Link to="/maquinas" search={{ cliente: cliente.id }}><Wrench className="h-5 w-5" />Histórico de máquinas</Link></Button>
           </> : null}
         </DialogContent>
       </Dialog>
