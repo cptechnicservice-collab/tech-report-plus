@@ -3,6 +3,8 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { readCached, writeCached } from "./offline.cache";
+import { baseDaFila, gravarAgora } from "./offline.enviar";
+import { comFila } from "./offline.escrita";
 import { enqueue, getQueueItems, requireUserId } from "./offline.queue";
 import { isOffline, isNetworkError, timeoutSignal } from "./offline.utils";
 import { fetchAllPages } from "./fetch-all-pages";
@@ -20,7 +22,7 @@ export const recebimentoAvulsoSchema = z.object({
   forma_pagamento: z.string().nullable(),
   observacao: z.string().nullable(),
 });
-type ReceiptWrite = z.infer<typeof recebimentoAvulsoSchema> & { created_at?: string };
+type ReceiptWrite = z.infer<typeof recebimentoAvulsoSchema> & { created_at?: string; updated_at?: string | undefined };
 
 export function filtrarRecebimentosAvulsos(items: RecebimentoAvulso[], filtro: { clienteId?: string | undefined; periodo?: string | undefined; inicio?: string | undefined; fim?: string | undefined } = {}) {
   return items.filter((item) => (!filtro.clienteId || item.cliente_id === filtro.clienteId)
@@ -55,29 +57,22 @@ export async function fetchRecebimentosAvulsos(): Promise<RecebimentoAvulso[]> {
 }
 export const recebimentosAvulsosQuery = () => queryOptions({ queryKey: [CACHE_KEY], queryFn: fetchRecebimentosAvulsos, networkMode: "always", staleTime: 180_000 });
 
-export async function saveRecebimentoAvulsoOffline(input: ReceiptWrite) {
+async function saveRecebimentoAvulsoDireto(input: ReceiptWrite) {
   const payload = recebimentoAvulsoSchema.parse(input);
   const userId = await requireUserId();
   const cached = (await readCached<RecebimentoAvulso[]>(CACHE_KEY)) ?? [];
   const now = new Date().toISOString();
   const existing = cached.find((item) => item.id === payload.id);
   const record: RecebimentoAvulso = { ...payload, user_id: userId, created_at: existing?.created_at ?? input.created_at ?? now, updated_at: now };
-  let queued = true;
-  // An existing pending operation must coalesce in the queue, not race an online write.
-  const pending = (await getQueueItems()).some((item) => item.entity === "recebimentos_avulsos" && item.recordId === record.id);
-  if (!isOffline() && !pending) {
-    try {
-      const { error } = await supabase.from("recebimentos_avulsos").upsert(record, { onConflict: "id" }).abortSignal(timeoutSignal());
-      if (error) throw error;
-      queued = false;
-    } catch (error) { if (!isNetworkError(error)) throw error; }
-  }
-  if (queued) await enqueue({ entity: "recebimentos_avulsos", action: "upsert", recordId: record.id, payload: record, userId });
+  const envio = await gravarAgora({ entity: "recebimentos_avulsos", recordId: record.id, payload: record, userId, revisao: input.updated_at ?? existing?.updated_at });
+  const queued = !envio.gravado;
+  if (envio.gravado) { if (envio.em) record.updated_at = envio.em; }
+  else await enqueue({ entity: "recebimentos_avulsos", action: "upsert", recordId: record.id, payload: record, userId, ...envio.fila });
   await writeCached(CACHE_KEY, ordenar([record, ...cached.filter((item) => item.id !== record.id)]));
   return { record, queued };
 }
 
-export async function deleteRecebimentoAvulsoOffline(id: string) {
+async function deleteRecebimentoAvulsoDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<RecebimentoAvulso[]>(CACHE_KEY)) ?? [];
   const pending = (await getQueueItems()).some((item) => item.entity === "recebimentos_avulsos" && item.recordId === id);
@@ -89,7 +84,9 @@ export async function deleteRecebimentoAvulsoOffline(id: string) {
       queued = false;
     } catch (error) { if (!isNetworkError(error)) throw error; }
   }
-  if (queued) await enqueue({ entity: "recebimentos_avulsos", action: "delete", recordId: id, userId });
+  if (queued) await enqueue({ entity: "recebimentos_avulsos", action: "delete", recordId: id, userId, ...(await baseDaFila("recebimentos_avulsos", id, userId, cached.find((item) => item.id === id)?.updated_at)) });
   await writeCached(CACHE_KEY, cached.filter((item) => item.id !== id));
   return { queued };
 }
+export const saveRecebimentoAvulsoOffline = comFila("recebimentos_avulsos", (input: ReceiptWrite) => input.id, saveRecebimentoAvulsoDireto);
+export const deleteRecebimentoAvulsoOffline = comFila("recebimentos_avulsos", (id: string) => id, deleteRecebimentoAvulsoDireto);

@@ -138,7 +138,7 @@ function Agenda() {
   const queryClient = useQueryClient();
   const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: fetchClientes });
   const { data: agendamentos = [], isLoading } = useQuery({ queryKey: ["agendamentos"], queryFn: fetchAgendamentos });
-  const { clearDraft, isDirty } = useFormDraft({ key: `agenda:${editing === "new" ? "novo" : editing?.id ?? "fechado"}`, value: draft, restore: setDraft, enabled: editing !== null });
+  const { clearDraft, isDirty, revisao } = useFormDraft({ key: `agenda:${editing === "new" ? "novo" : editing?.id ?? "fechado"}`, value: draft, restore: setDraft, enabled: editing !== null, revisao: editing !== "new" ? editing?.updated_at : null });
   useUnsavedChanges(editing !== null && isDirty);
 
   const visible = useMemo(
@@ -162,6 +162,7 @@ function Agenda() {
       maquina_servico: draft.servico.trim() || null,
       observacoes: draft.observacoes.trim() || null,
       concluido: editing && editing !== "new" ? editing.concluido : false,
+      ...(revisao ? { updated_at: revisao } : {}),
     }),
     onSuccess: (result) => {
       clearDraft();
@@ -182,6 +183,7 @@ function Agenda() {
       maquina_servico: item.maquina_servico,
       observacoes: item.observacoes,
       concluido: !item.concluido,
+      updated_at: item.updated_at,
     }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["agendamentos"] }),
     onError: (error) => toast.error(`Não foi possível atualizar${errorReason(error)}`),

@@ -769,6 +769,7 @@ export type Database = {
           enviado_em: string
           id: string
           numero_relatorio: string | null
+          origem: string
           relatorio_id: string
           sha256: string
           total_geral: number
@@ -780,6 +781,7 @@ export type Database = {
           enviado_em?: string
           id?: string
           numero_relatorio?: string | null
+          origem?: string
           relatorio_id: string
           sha256: string
           total_geral: number
@@ -790,6 +792,7 @@ export type Database = {
           enviado_em?: string
           id?: string
           numero_relatorio?: string | null
+          origem?: string
           relatorio_id?: string
           sha256?: string
           total_geral?: number

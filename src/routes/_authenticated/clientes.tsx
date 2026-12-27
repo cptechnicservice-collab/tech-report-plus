@@ -120,6 +120,7 @@ function Acao({ icon: Icon, label, href }: { icon: LucideIcon; label: string; hr
 function Clientes() {
   const [busca, setBusca] = useState("");
   const [editando, setEditando] = useState<string | "novo" | null>(null);
+  const [revisao, setRevisao] = useState("");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [inicial, setInicial] = useState<Draft>(emptyDraft);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -173,7 +174,7 @@ function Clientes() {
         bairro: draft.bairro.trim() || null,
         uf: draft.uf.trim().toUpperCase() || null,
       };
-      return saveClienteOffline({ ...payload, id: editando && editando !== "novo" ? editando : crypto.randomUUID() });
+      return saveClienteOffline({ ...payload, ...(editando && editando !== "novo" ? { id: editando, updated_at: revisao } : { id: crypto.randomUUID() }) });
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["clientes"] });
@@ -193,6 +194,7 @@ function Clientes() {
     setDraft(toDraft(c));
     setInicial(toDraft(c));
     setEditando(c.id);
+    setRevisao(c.updated_at);
   };
   const abrirNovo = () => {
     setDraft(emptyDraft);

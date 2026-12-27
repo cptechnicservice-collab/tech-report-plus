@@ -45,6 +45,7 @@ const numberValue = (value: string) => Number(value.replace(",", ".")) || 0;
 function Valores() {
   const [draft, setDraft] = useState<Draft>(blank);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [revisao, setRevisao] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [tabela, setTabela] = useState<"padrao" | "cliente">("padrao");
   const [clienteId, setClienteId] = useState<string | null>(null);
@@ -73,6 +74,7 @@ function Valores() {
   const salvar = useMutation({
     mutationFn: () => saveValorOffline({
       id: editingId ?? crypto.randomUUID(),
+      ...(editingId ? { updated_at: revisao } : {}),
       cliente_id: tabela === "cliente" ? clienteId : null,
       vigencia: draft.vigencia,
       valor_hora_trabalhada: numberValue(draft.valor_hora_trabalhada),
@@ -96,6 +98,7 @@ function Valores() {
 
   const edit = (valor: ValorVigencia) => {
     setEditingId(valor.id);
+    setRevisao(valor.updated_at);
     setShowForm(true);
     setDraft({
       vigencia: valor.vigencia,

@@ -1,10 +1,10 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { RecebimentoAvulso } from "@/lib/recebimentos-avulsos";
-const mocks = vi.hoisted(() => ({ readCached: vi.fn(), writeCached: vi.fn(), enqueue: vi.fn(), getQueueItems: vi.fn(), isOffline: vi.fn(), from: vi.fn(), upsert: vi.fn(), range: vi.fn() }));
+const mocks = vi.hoisted(() => ({ readCached: vi.fn(), writeCached: vi.fn(), enqueue: vi.fn(), getQueueItems: vi.fn(), isOffline: vi.fn(), from: vi.fn(), insert: vi.fn(), range: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
 vi.mock("@/lib/offline.cache", () => ({ readCached: mocks.readCached, writeCached: mocks.writeCached }));
 vi.mock("@/lib/offline.queue", () => ({ enqueue: mocks.enqueue, getQueueItems: mocks.getQueueItems, requireUserId: async () => "user-test" }));
-vi.mock("@/lib/offline.utils", () => ({ isOffline: mocks.isOffline, isNetworkError: (e: unknown) => e instanceof Error && e.message === "Failed to fetch", timeoutSignal: () => AbortSignal.timeout(1000) }));
+vi.mock("@/lib/offline.utils", () => ({ isOffline: mocks.isOffline, isNetworkError: (e: unknown) => e instanceof Error && e.message === "Failed to fetch", esperarNaFila: (e: unknown) => e instanceof Error && e.message === "Failed to fetch", timeoutSignal: () => AbortSignal.timeout(1000) }));
 import { deleteRecebimentoAvulsoOffline, fetchRecebimentosAvulsos, recebimentoAvulsoSchema, saveRecebimentoAvulsoOffline, totalRecebimentosAvulsos } from "@/lib/recebimentos-avulsos";
 import { saldoRelatorio, statusPagamento } from "@/lib/relatorios";
 
@@ -48,12 +48,12 @@ test("exclusão offline usa a fila sem tocar relatórios", async () => {
   expect(mocks.from).not.toHaveBeenCalled();
 });
 test("salvamento online e falha de rede mantêm o mesmo id", async () => {
-  mocks.from.mockReturnValue({ upsert: mocks.upsert });
-  mocks.upsert.mockReturnValue({ abortSignal: async () => ({ error: null }) });
+  mocks.from.mockReturnValue({ insert: mocks.insert });
+  mocks.insert.mockReturnValue({ select: () => ({ abortSignal: async () => ({ error: null }) }) });
   expect((await saveRecebimentoAvulsoOffline(input)).queued).toBe(false);
   expect(mocks.from).toHaveBeenCalledWith("recebimentos_avulsos");
-  expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({ id: input.id, valor: 125.5 }), { onConflict: "id" });
-  mocks.upsert.mockReturnValue({ abortSignal: async () => { throw new Error("Failed to fetch"); } });
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ id: input.id, valor: 125.5 }));
+  mocks.insert.mockReturnValue({ select: () => ({ abortSignal: async () => { throw new Error("Failed to fetch"); } }) });
   expect((await saveRecebimentoAvulsoOffline(input)).queued).toBe(true);
 });
 test("busca online não ressuscita exclusões nem sobrescreve edições pendentes", async () => {

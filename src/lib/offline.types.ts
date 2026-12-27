@@ -26,6 +26,10 @@ export type QueueItem = {
   lastError?: string;
   nextAttemptAt?: number;
   userId: string;
+  /** Server revision (updated_at) this change was based on. */
+  base?: string;
+  /** Content already sent without an answer: if the server has it, that version came from this device. */
+  tentado?: Record<string, unknown>;
   forcar?: boolean;
   /** Server version that is newer than this change; only the user decides which one stays. */
   conflito?: { em: string; tipo: "alterado" | "excluido" };

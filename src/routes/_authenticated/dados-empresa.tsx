@@ -35,7 +35,7 @@ function DadosEmpresaPage() {
   const [draft, setDraft] = useState<Draft>({ ...empresaPadrao, cep: "", logradouro: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "" });
   useEffect(() => { if (data) setDraft({ nome_fantasia: data.nome_fantasia, cnpj: data.cnpj, email: data.email, contato: data.contato, telefone: data.telefone, logo_data_url: data.logo_data_url, cep: data.cep ?? "", logradouro: data.logradouro ?? "", numero: data.numero ?? "", complemento: data.complemento ?? "", bairro: data.bairro ?? "", cidade: data.cidade ?? "", uf: data.uf ?? "" }); }, [data]);
   const save = useMutation({
-    mutationFn: () => saveEmpresaOffline({ id: data?.id ?? crypto.randomUUID(), ...draft, cep: draft.cep.trim() || null, logradouro: draft.logradouro.trim() || null, numero: draft.numero.trim() || null, complemento: draft.complemento.trim() || null, bairro: draft.bairro.trim() || null, cidade: draft.cidade.trim() || null, uf: draft.uf.trim() || null }),
+    mutationFn: () => saveEmpresaOffline({ id: data?.id ?? crypto.randomUUID(), ...(data ? { updated_at: data.updated_at } : {}), ...draft, cep: draft.cep.trim() || null, logradouro: draft.logradouro.trim() || null, numero: draft.numero.trim() || null, complemento: draft.complemento.trim() || null, bairro: draft.bairro.trim() || null, cidade: draft.cidade.trim() || null, uf: draft.uf.trim() || null }),
     onSuccess: (result) => { void queryClient.invalidateQueries({ queryKey: ["dados-empresa"] }); toast.success(result.queued ? "Dados salvos no aparelho" : "Dados da empresa salvos"); },
     onError: () => toast.error("Não foi possível salvar os dados da empresa"),
   });

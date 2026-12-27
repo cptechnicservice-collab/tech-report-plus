@@ -302,3 +302,7 @@
 
 ## Prévia e cópia original dos PDFs
 - [x] Arquivos e script aplicados (ok); 385 testes aprovados, tipos e compilação sem erros. Compatibilidade do parâmetro logo preservada; sem publicar.
+
+## Auditoria de 27/12
+- [x] Aplicar arquivos, script e migração 0043 autorizada, com tipos e histórico gerados.
+- [x] 403 testes aprovados em 55 arquivos; verificação automática de tipos sem erros e compilação concluída com código 0. Apenas a referência da Lixeira no script foi ajustada; sem publicar.

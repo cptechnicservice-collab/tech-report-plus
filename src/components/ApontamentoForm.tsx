@@ -44,6 +44,7 @@ import { deleteApontamentoOffline, saveAgendamentoOffline, saveApontamentoOfflin
 import { fetchAgendamento } from "@/lib/agenda";
 import { fetchOrcamento } from "@/lib/orcamentos";
 import { useFormDraft } from "@/hooks/use-form-draft";
+import { dataDoRascunho } from "@/lib/rascunhos";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { apontamentoValidationSchema, assertApontamentoValid } from "@/lib/apontamento-validation";
 import { isDecimalBRInput, parseDecimalBR } from "@/lib/decimal-br";
@@ -268,14 +269,14 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
   const { data: sourceAgenda } = useQuery({ queryKey: ["agendamento", draft?.agendaId], queryFn: () => fetchAgendamento(draft?.agendaId ?? ""), enabled: Boolean(draft?.agendaId) });
   const { data: sourceQuote, isFetched: sourceQuoteFetched } = useQuery({ queryKey: ["orcamento", draft?.orcamentoId], queryFn: () => fetchOrcamento(draft?.orcamentoId ?? ""), enabled: Boolean(draft?.orcamentoId) });
   const draftReady = apontamento ? partsFetched && partsInitialized : draft?.orcamentoId ? sourceQuoteFetched && partsInitialized : true;
-  const draftState = useMemo(() => ({ form, pecasSelecionadas }), [form, pecasSelecionadas]);
-  const { clearDraft, isDirty } = useFormDraft({ key: `apontamento:${apontamento?.id ?? draft?.agendaId ?? draft?.orcamentoId ?? (draft?.data ? `novo:${draft.data}` : "novo")}`, value: draftState, restore: (saved) => {
+  const draftState = useMemo(() => ({ versao: 2, form, pecasSelecionadas }), [form, pecasSelecionadas]);
+  const { clearDraft, isDirty, revisao } = useFormDraft({ key: `apontamento:${apontamento?.id ?? draft?.agendaId ?? draft?.orcamentoId ?? (draft?.data ? `novo:${draft.data}` : "novo")}`, value: draftState, restore: (saved) => {
     // Existing records always retain the database choice, even with an older draft.
     if (!apontamento) escolhaManual.current = saved.form.usar_valores_cliente;
-    // An old draft must never move a saved entry to another day.
-    setForm({ ...initialState(apontamento, draft), ...saved.form, ...(apontamento ? { data: apontamento.data } : {}), usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, false, saved.form.usar_valores_cliente) });
+    // Only a draft made before 27/12/2026 may carry a date changed by accident.
+    setForm({ ...initialState(apontamento, draft), ...saved.form, data: dataDoRascunho(saved.versao, saved.form.data, apontamento?.data), usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, false, saved.form.usar_valores_cliente) });
     setPecasSelecionadas(saved.pecasSelecionadas);
-  }, enabled: draftReady });
+  }, enabled: draftReady, revisao: apontamento?.updated_at });
   useUnsavedChanges(isDirty);
 
   useEffect(() => {
@@ -395,6 +396,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
         synced_at: null,
         external_row_id: apontamento?.external_row_id ?? null,
         user_id: apontamento?.user_id ?? null,
+        ...(revisao ? { updated_at: revisao } : {}),
       });
       const parts = await saveApontamentoPecasOffline(id, pecasSelecionadas.map((part) => ({
         id: part.id,
@@ -422,7 +424,7 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
             : "Apontamento salvo",
       );
       if (sourceAgenda && !sourceAgenda.concluido && window.confirm("Apontamento salvo. Marcar este agendamento como concluído?")) {
-        await saveAgendamentoOffline({ id: sourceAgenda.id, cliente_id: sourceAgenda.cliente_id, data: sourceAgenda.data, data_fim: sourceAgenda.data_fim, horario: sourceAgenda.horario, maquina_servico: sourceAgenda.maquina_servico, observacoes: sourceAgenda.observacoes, concluido: true });
+        await saveAgendamentoOffline({ id: sourceAgenda.id, cliente_id: sourceAgenda.cliente_id, data: sourceAgenda.data, data_fim: sourceAgenda.data_fim, horario: sourceAgenda.horario, maquina_servico: sourceAgenda.maquina_servico, observacoes: sourceAgenda.observacoes, concluido: true, updated_at: sourceAgenda.updated_at });
         await queryClient.invalidateQueries({ queryKey: ["agendamentos"] });
       }
       await navigate(destinoAposSalvarApontamento(retorno));

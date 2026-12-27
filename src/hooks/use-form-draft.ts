@@ -1,58 +1,72 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { getConfirmedUserId } from "@/lib/auth-session";
+import { adotarRascunhoAntigo, chaveRascunho } from "@/lib/rascunhos";
 
-const PREFIX = "cp-technic-draft:";
-
-export function useFormDraft<T>({ key, value, restore, enabled = true }: {
+/** `revisao` is the server version the form was opened from; a recovered draft keeps the one it started from. */
+export function useFormDraft<T>({ key, value, restore, enabled = true, revisao = null }: {
   key: string;
   value: T;
   restore: (value: T) => void;
   enabled?: boolean;
+  revisao?: string | null | undefined;
 }) {
   const [ready, setReady] = useState(false);
   const [baseline, setBaseline] = useState("");
+  const [base, setBase] = useState<string | null>(null);
   const restoreRef = useRef(restore);
-  const storageKey = `${PREFIX}${key}`;
+  const [uid] = useState(getConfirmedUserId);
+  const storageKey = chaveRascunho(uid, key);
+  const revisionKey = `${storageKey}:revisao`;
   const serialized = JSON.stringify(value);
   restoreRef.current = restore;
+
+  const remover = useCallback(() => {
+    window.localStorage.removeItem(storageKey);
+    window.localStorage.removeItem(revisionKey);
+  }, [revisionKey, storageKey]);
 
   useEffect(() => {
     const startingValue = JSON.stringify(value);
     setBaseline(startingValue);
+    setBase(revisao ?? null);
     if (!enabled) {
       setReady(false);
       return;
     }
     try {
+      adotarRascunhoAntigo(window.localStorage, uid, key);
       const saved = window.localStorage.getItem(storageKey);
       if (saved && saved !== startingValue) {
         restoreRef.current(JSON.parse(saved) as T);
+        setBase(window.localStorage.getItem(revisionKey) ?? revisao ?? null);
         toast.info("Rascunho recuperado", {
-          action: { label: "Descartar", onClick: () => { window.localStorage.removeItem(storageKey); restoreRef.current(JSON.parse(startingValue) as T); } },
+          action: { label: "Descartar", onClick: () => { remover(); setBase(revisao ?? null); restoreRef.current(JSON.parse(startingValue) as T); } },
         });
       }
-    } catch { window.localStorage.removeItem(storageKey); }
+    } catch { remover(); }
     setReady(true);
   }, [enabled, storageKey]);
 
   useEffect(() => {
     if (!enabled || !ready) return;
     // Back to the saved content: an old draft would return on the next visit.
-    if (serialized === baseline) { window.localStorage.removeItem(storageKey); return; }
+    if (serialized === baseline) { remover(); return; }
     const timer = window.setTimeout(() => {
       try {
         window.localStorage.setItem(storageKey, serialized);
+        if (base) window.localStorage.setItem(revisionKey, base);
       } catch {
         toast.error("O rascunho ficou grande demais para salvar no aparelho");
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [baseline, enabled, ready, serialized, storageKey]);
+  }, [base, baseline, enabled, ready, remover, revisionKey, serialized, storageKey]);
 
   const clearDraft = useCallback(() => {
-    window.localStorage.removeItem(storageKey);
+    remover();
     setBaseline(serialized);
-  }, [serialized, storageKey]);
+  }, [remover, serialized]);
 
-  return { clearDraft, isDirty: ready && serialized !== baseline };
+  return { clearDraft, isDirty: ready && serialized !== baseline, revisao: base ?? undefined };
 }

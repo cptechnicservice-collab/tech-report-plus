@@ -25,7 +25,7 @@ export function RecebimentoAvulsoEditor({ record, open, onOpenChange }: { record
   const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: fetchClientes });
   const salvar = useMutation({
     networkMode: "always",
-    mutationFn: () => saveRecebimentoAvulsoOffline({ id, cliente_id: clienteId, valor: parseDecimalBR(valor) ?? 0, data_recebimento: data, forma_pagamento: forma || null, observacao: observacao.trim() || null, ...(record ? { created_at: record.created_at } : {}) }),
+    mutationFn: () => saveRecebimentoAvulsoOffline({ id, cliente_id: clienteId, valor: parseDecimalBR(valor) ?? 0, data_recebimento: data, forma_pagamento: forma || null, observacao: observacao.trim() || null, ...(record ? { created_at: record.created_at, updated_at: record.updated_at } : {}) }),
     onSuccess: async ({ queued }) => {
       await queryClient.invalidateQueries({ queryKey: ["recebimentos-avulsos"] });
       toast.success(queued ? "Recebimento salvo no aparelho. Sincronização pendente." : "Recebimento salvo.");

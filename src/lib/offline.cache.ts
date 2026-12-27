@@ -1,5 +1,5 @@
 import type { PersistedClient } from "@tanstack/react-query-persist-client";
-import { database, scopedKey, emitChange, CACHE_CLIENTES, CACHE_APONTAMENTOS, CACHE_APONTAMENTO_PECAS, CACHE_VALORES, CACHE_AGENDAMENTOS, CACHE_PECAS, CACHE_RELATORIOS, CACHE_EMPRESA, CACHE_ORCAMENTOS } from "./offline.storage";
+import { database, scopedKey, CACHE_CLIENTES, CACHE_APONTAMENTOS, CACHE_APONTAMENTO_PECAS, CACHE_VALORES, CACHE_AGENDAMENTOS, CACHE_PECAS, CACHE_RELATORIOS, CACHE_EMPRESA, CACHE_ORCAMENTOS } from "./offline.storage";
 export async function readCached<T>(key: string): Promise<T | undefined> {
   if (typeof indexedDB === "undefined") return undefined;
   return (await (await database()).get("cache", await scopedKey(key))) as T | undefined;
@@ -18,13 +18,6 @@ export const queryPersister = {
       await (await database()).delete("cache", await scopedKey("react-query"));
   },
 };
-export async function clearOfflineUserData() {
-  if (typeof indexedDB === "undefined") return;
-  const db = await database();
-  await db.clear("cache");
-  await db.clear("queue");
-  emitChange();
-}
 export const offlineCacheKeys = {
   clientes: CACHE_CLIENTES,
   apontamentos: CACHE_APONTAMENTOS,

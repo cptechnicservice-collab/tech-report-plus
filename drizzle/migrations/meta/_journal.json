@@ -302,6 +302,13 @@
       "when": 1797974136668,
       "tag": "0042_relatorios_enviados",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798392453446,
+      "tag": "0043_proteger_enviados",
+      "breakpoints": true
     }
   ]
 }

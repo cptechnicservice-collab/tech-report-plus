@@ -3,7 +3,6 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, Copy, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { enviarPdfsPendentes } from "@/lib/pdf-enviados";
 import { compartilharArquivo, registrarPrevia, type PedidoPrevia } from "@/lib/pdf-previa";
 
 /** Draws the real file, so the preview is exactly what the customer receives. */
@@ -45,13 +44,6 @@ export function PreviaPdf() {
   const versao = useRef(0);
 
   useEffect(() => registrarPrevia((novo) => { setAmpliada(false); setPedido(novo); }), []);
-  useEffect(() => {
-    // Originals kept while offline go up as soon as there is internet.
-    const enviar = () => void enviarPdfsPendentes();
-    enviar();
-    window.addEventListener("online", enviar);
-    return () => window.removeEventListener("online", enviar);
-  }, []);
 
   const arquivo = pedido?.arquivo;
   const montarPaginas = useCallback((elemento: HTMLDivElement | null) => {

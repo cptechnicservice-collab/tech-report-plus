@@ -28,7 +28,7 @@ export function LembretesPainel() {
   const save = async () => {
     setBusy(true);
     try {
-      const result = await saveLembreteOffline({ id: editing?.id ?? crypto.randomUUID(), titulo, data_prevista: data || null, concluido: editing?.concluido ?? false });
+      const result = await saveLembreteOffline({ id: editing?.id ?? crypto.randomUUID(), titulo, data_prevista: data || null, concluido: editing?.concluido ?? false, updated_at: editing?.updated_at });
       await refresh(); setOpen(false);
       toast.success(result.queued ? "Lembrete salvo no aparelho; sincronização pendente." : "Lembrete salvo.");
     } catch { toast.error("Não foi possível salvar. Confira o lembrete e a data."); }

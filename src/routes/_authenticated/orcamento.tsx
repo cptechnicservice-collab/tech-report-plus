@@ -68,11 +68,12 @@ function OrcamentoPage() {
   const [pecaId, setPecaId] = useState("");
   const [etiquetaOpen, setEtiquetaOpen] = useState(false);
   const draftValue = useMemo(() => ({ numero, clienteId, data, validade, status, descontoTipo, desconto, formas, condicoes, observacoes, itens }), [clienteId, condicoes, data, desconto, descontoTipo, formas, itens, numero, observacoes, status, validade]);
-  const { clearDraft, isDirty } = useFormDraft({
+  const { clearDraft, isDirty, revisao } = useFormDraft({
     key: `orcamento:${search.id ?? idRef.current}`,
     value: draftValue,
     restore: (saved) => { setNumero(saved.numero); setClienteId(saved.clienteId); setData(saved.data); setValidade(saved.validade); setStatus(saved.status); setDescontoTipo(saved.descontoTipo); setDesconto(saved.desconto); setFormas(saved.formas); setCondicoes(saved.condicoes); setObservacoes(saved.observacoes); setItens(saved.itens); },
     enabled: formReady,
+    revisao: source?.updated_at,
   });
   useUnsavedChanges(isDirty);
 
@@ -106,7 +107,7 @@ function OrcamentoPage() {
 
   const payload = () => {
     if (!cliente) throw new Error("Selecione o cliente.");
-    return { id: idRef.current, numero: numero.trim(), cliente_id: cliente.id, cliente_snapshot: structuredClone(cliente) as Cliente, data, validade_dias: Number(validade), desconto_tipo: descontoTipo, desconto_valor: numberValue(desconto), formas_pagamento: formas, condicoes_pagamento: condicoes.trim() || null, observacoes: observacoes.trim() || null, status, total_produtos: totals.produtos, total_servicos: totals.servicos, subtotal: totals.subtotal, total: totals.total, ...(source ? { created_at: source.created_at } : {}), itens: numericItems.map(({ quantidadeTexto: _q, valorTexto: _v, ...item }, index) => ({ ...item, ordem: index })) };
+    return { id: idRef.current, numero: numero.trim(), cliente_id: cliente.id, cliente_snapshot: structuredClone(cliente) as Cliente, data, validade_dias: Number(validade), desconto_tipo: descontoTipo, desconto_valor: numberValue(desconto), formas_pagamento: formas, condicoes_pagamento: condicoes.trim() || null, observacoes: observacoes.trim() || null, status, total_produtos: totals.produtos, total_servicos: totals.servicos, subtotal: totals.subtotal, total: totals.total, ...(source ? { created_at: source.created_at, updated_at: revisao ?? source.updated_at } : {}), itens: numericItems.map(({ quantidadeTexto: _q, valorTexto: _v, ...item }, index) => ({ ...item, ordem: index })) };
   };
   const save = useMutation({ mutationFn: () => saveOrcamentoOffline(payload()), onSuccess: (result) => { clearDraft(); void queryClient.invalidateQueries({ queryKey: ["orcamentos"] }); void queryClient.invalidateQueries({ queryKey: ["orcamento-completo"] }); toast.success(result.queued ? "Orçamento salvo no aparelho" : "Orçamento salvo"); void navigate({ to: "/orcamentos" }); }, onError: (error) => toast.error(error instanceof Error ? error.message : "Não foi possível salvar") });
   const addCatalogItem = async (id = pecaId) => { if (!id) return; try { const part = await fetchPeca(id); setItens((current) => [...current, { ...newItem(idRef.current), peca_id: part.id, nome: part.descricao, codigo: part.codigo, unidade: part.unidade === "unidade" ? "un" : (part.unidade as UnidadeOrcamento), valor_unitario: part.preco, valorTexto: String(part.preco).replace(".", ","), foto_data_url: part.foto_data_url }]); setPecaId(""); } catch { toast.error("Não foi possível carregar a peça"); } };

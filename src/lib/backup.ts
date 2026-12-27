@@ -1,3 +1,5 @@
+import { lerPdfsPendentes } from "@/lib/offline.pdfs";
+import { enviarPdfsPendentes } from "@/lib/pdf-enviados";
 import { supabase } from "@/integrations/supabase/client";
 import { obterArquivoDataUrl } from "@/lib/arquivos";
 import { abrir, fechar, protegido, SenhaNecessaria } from "@/lib/backup-cofre";
@@ -40,6 +42,9 @@ async function lerEnviados(uid: string): Promise<Linha[]> {
 export async function gerarBackup(comArquivos: boolean, aviso: (mensagem: string) => void = () => {}, senha = "") {
   const uid = await contaOnline();
   if (await pendingCount() > 0) throw new Error("Há lançamentos esperando sincronização. Sincronize antes de fazer o backup.");
+  // Originals still on this device go up first; what cannot go is reported, never left out in silence.
+  await enviarPdfsPendentes(true);
+  const pdfsPendentes = (await lerPdfsPendentes()).length;
   const tabelas: Tabelas = {};
   let registros = 0;
   for (const tabela of TABELAS) {
@@ -73,7 +78,7 @@ export async function gerarBackup(comArquivos: boolean, aviso: (mensagem: string
     : new File([conteudo], `${nome}.json`, { type: "application/json" });
   // The finished file is opened again, so a damaged backup is never handed over as good.
   await abrirArquivoBackup(arquivo, senha);
-  return { arquivo, registros, historico: historico.length, arquivos: totais.arquivos, ausentes: ausentes.length };
+  return { arquivo, registros, historico: historico.length, arquivos: totais.arquivos, ausentes: ausentes.length, pdfsPendentes };
 }
 
 /** Reads both the protected and the plain file. Throws SenhaNecessaria when the password is missing or wrong. */

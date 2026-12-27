@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   enqueue: vi.fn(),
   isOffline: vi.fn(),
   from: vi.fn(),
-  upsert: vi.fn(),
+  insert: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
 vi.mock("@/lib/offline.cache", () => ({
@@ -194,8 +194,8 @@ describe("Reparo de relatório existente", () => {
       const original = relatorio();
       mocks.readCached.mockResolvedValue([original]);
       mocks.isOffline.mockReturnValue(offline);
-      mocks.from.mockReturnValue({ upsert: mocks.upsert });
-      mocks.upsert.mockReturnValue({ abortSignal: async () => ({ error: null }) });
+      mocks.from.mockReturnValue({ insert: mocks.insert });
+      mocks.insert.mockReturnValue({ select: () => ({ abortSignal: async () => ({ error: null }) }) });
       const repaired = corrigirFinanceiroDoOrcamento(original, [
         item("Trabalho", "h", 2, 100),
         item("Viagem", "h", 1.5, 80),
@@ -204,7 +204,7 @@ describe("Reparo de relatório existente", () => {
       const result = await saveRelatorioOffline(repaired);
       const stored = offline
         ? mocks.enqueue.mock.calls[0]?.[0]?.payload
-        : mocks.upsert.mock.calls[0]?.[0];
+        : mocks.insert.mock.calls[0]?.[0];
       expect(stored).toMatchObject({
         id: "report",
         source_orcamento_id: "quote",

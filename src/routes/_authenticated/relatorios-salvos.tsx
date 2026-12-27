@@ -29,7 +29,7 @@ import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/
 import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
 import { guardarPdfEnviado } from "@/lib/pdf-enviados";
-import { generateClientReport, generatePaymentReceipt, relatorioParaArquivo } from "@/lib/pdf-report";
+import { generateClientReport, generatePaymentReceipt } from "@/lib/pdf-report";
 import { alertaApontamentosRelatorio, fetchRelatoriosComApontamentos, etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, saldoRelatorio, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
 
 type DespesaEditavel = Omit<DespesaRelatorio, "valor"> & { valor: string; anexos: AnexoDespesa[] };
@@ -366,13 +366,13 @@ function RelatoriosSalvos() {
   const saveStatusRelatorio = useMutation({
     mutationFn: async ({ item, value, pdf }: { item: RelatorioResumo; value: StatusRelatorio; pdf?: File }) => {
       const completo = await fetchRelatorioSalvo(item.id);
-      const result = await saveRelatorioOffline({ ...completo, status_relatorio: value });
-      // The customer's copy is kept exactly as sent, whatever changes later in the app.
-      if (value === "aguardando_pagamento" && completo.status_relatorio === "pendente") {
-        try { await guardarPdfEnviado(pdf ?? await relatorioParaArquivo(completo), completo); }
-        catch (error) { toast.warning(`O relatório foi marcado, mas o PDF original não foi guardado${error instanceof Error ? `: ${error.message}` : ""}`); }
-      }
-      return result;
+      // Only the file that really went to the customer is kept, and before the status changes. Never one generated again.
+      if (pdf) {
+        try { await guardarPdfEnviado(pdf, completo); }
+        catch (error) { toast.warning(`O PDF original não foi guardado${error instanceof Error ? `: ${error.message}` : ""}`); }
+      } else if (value === "aguardando_pagamento" && completo.status_relatorio === "pendente")
+        toast.info("Marcado sem PDF guardado. Para guardar o que você enviou, toque em Histórico, neste relatório, e em Anexar PDF enviado.", { duration: 10_000 });
+      return saveRelatorioOffline({ ...completo, status_relatorio: value });
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { RelatorioSalvo } from "@/lib/relatorios";
 
-const mocks = vi.hoisted(() => ({ readCached: vi.fn(), writeCached: vi.fn(), enqueue: vi.fn(), isOffline: vi.fn(), from: vi.fn(), upsert: vi.fn() }));
+const mocks = vi.hoisted(() => ({ readCached: vi.fn(), writeCached: vi.fn(), enqueue: vi.fn(), isOffline: vi.fn(), from: vi.fn(), insert: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
 vi.mock("@/lib/offline.cache", () => ({ readCached: mocks.readCached, writeCached: mocks.writeCached }));
 vi.mock("@/lib/offline.queue", () => ({ enqueue: mocks.enqueue, requireUserId: async () => "test-user" }));
@@ -25,11 +25,11 @@ describe("Salvamento a partir de um relatório completo da lista", () => {
     } as unknown as RelatorioSalvo;
     mocks.readCached.mockResolvedValue([report]);
     mocks.isOffline.mockReturnValue(offline);
-    mocks.from.mockReturnValue({ upsert: mocks.upsert });
-    mocks.upsert.mockReturnValue({ abortSignal: async () => ({ error: null }) });
+    mocks.from.mockReturnValue({ insert: mocks.insert });
+    mocks.insert.mockReturnValue({ select: () => ({ abortSignal: async () => ({ error: null }) }) });
     const changed = { ...report, valor_recebido: 25, status_relatorio: "concluido" as const, observacao_relatorio: "Atualizado" };
     const result = await saveRelatorioOffline(changed);
-    const stored = offline ? mocks.enqueue.mock.calls[0]?.[0]?.payload : mocks.upsert.mock.calls[0]?.[0];
+    const stored = offline ? mocks.enqueue.mock.calls[0]?.[0]?.payload : mocks.insert.mock.calls[0]?.[0];
     for (const key of ["cliente_snapshot", "apontamentos_snapshot", "valores_snapshot", "pecas_snapshot", "financeiro_snapshot", "despesas_snapshot"] as const) {
       expect(stored[key]).toEqual(report[key]);
       expect(result.record[key]).toEqual(report[key]);

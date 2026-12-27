@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileCheck, RotateCcw } from "lucide-react";
+import { Clock, Download, FileCheck, Paperclip, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, Dr
 import { formatDateBR } from "@/lib/apontamentos";
 import { hashArquivo, obterArquivoDataUrl } from "@/lib/arquivos";
 import { formatCurrency } from "@/lib/financeiro";
-import { listarPdfsEnviados, type PdfEnviado } from "@/lib/pdf-enviados";
+import { lerPdfsPendentes } from "@/lib/offline.pdfs";
+import { subscribeOfflineStatus } from "@/lib/offline.queue";
+import { guardarPdfEnviado, listarPdfsEnviados, type PdfEnviado } from "@/lib/pdf-enviados";
 import { generateClientReport } from "@/lib/pdf-report";
 import { shareOrDownloadBlob } from "@/lib/pdf-report.utils";
 import type { RelatorioResumo } from "@/lib/relatorios";
@@ -33,6 +35,14 @@ export function VersoesRelatorioSheet({ relatorio, onClose }: { relatorio: Relat
     onError: (error) => toast.error(`Não foi possível gerar o PDF: ${mensagem(error)}`),
   });
   const enviados = useQuery({ queryKey: ["relatorio-enviados", relatorio.id], queryFn: () => listarPdfsEnviados(relatorio.id), networkMode: "always", retry: false, staleTime: 0, gcTime: 0 });
+  const pendentes = useQuery({ queryKey: ["relatorio-enviados-pendentes", relatorio.id], queryFn: async () => (await lerPdfsPendentes()).filter((item) => item.relatorioId === relatorio.id), networkMode: "always", staleTime: 0, gcTime: 0 });
+  useEffect(() => subscribeOfflineStatus(() => { for (const key of ["relatorio-enviados", "relatorio-enviados-pendentes"]) void queryClient.invalidateQueries({ queryKey: [key, relatorio.id] }); }), [queryClient, relatorio.id]);
+  const anexar = useMutation({
+    networkMode: "always",
+    mutationFn: (arquivo: File) => guardarPdfEnviado(arquivo, relatorio, "anexado"),
+    onSuccess: () => toast.success("PDF anexado ao relatório"),
+    onError: (error) => toast.error(mensagem(error)),
+  });
   const original = useMutation({
     networkMode: "always",
     mutationFn: async (item: PdfEnviado) => {
@@ -65,9 +75,15 @@ export function VersoesRelatorioSheet({ relatorio, onClose }: { relatorio: Relat
           <h3 className="text-sm font-semibold">PDFs enviados ao cliente</h3>
           {enviados.data?.length ? enviados.data.map((item) => <button key={item.id} type="button" disabled={original.isPending} onClick={() => original.mutate(item)} className="press flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border px-4 py-3 text-left">
             <FileCheck className="h-5 w-5 shrink-0 text-success" />
-            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Enviado em {quando(item.enviado_em)}</span><span className="block text-xs text-muted-foreground">Original guardado, sem alterações</span></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{item.origem === "anexado" ? "Anexado" : "Enviado"} em {quando(item.enviado_em)}</span><span className="block text-xs text-muted-foreground">{item.origem === "anexado" ? "PDF anexado por você, sem alterações" : "Original guardado, sem alterações"}</span></span>
             <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(item.total_geral)}</span>
-          </button>) : <p className="text-sm text-muted-foreground">{enviados.isLoading ? "Carregando…" : enviados.isError ? mensagem(enviados.error) : "Nenhum ainda. O app guarda o PDF quando você marca o relatório como enviado."}</p>}
+          </button>) : <p className="text-sm text-muted-foreground">{enviados.isLoading ? "Carregando…" : enviados.isError ? mensagem(enviados.error) : pendentes.data?.length ? "Nenhum no servidor ainda." : "Nenhum ainda. O app guarda o PDF quando você o envia pelo app e confirma o envio."}</p>}
+          {pendentes.data?.map((item) => <div key={item.id} className="flex min-h-14 items-center gap-3 rounded-2xl border border-border px-4 py-3">
+            <Clock className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{quando(item.enviadoEm)}</span><span className="block text-xs text-muted-foreground">Só neste aparelho; sobe com internet</span></span>
+            <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(item.total)}</span>
+          </div>)}
+          <Button asChild variant="outline" className="h-11 w-full rounded-xl"><label className={anexar.isPending ? "pointer-events-none opacity-50" : ""}><Paperclip className="mr-2 h-4 w-4" />{anexar.isPending ? "Guardando…" : "Anexar PDF enviado"}<input type="file" accept="application/pdf" className="sr-only" disabled={anexar.isPending} onChange={(event) => { const arquivo = event.target.files?.[0]; event.target.value = ""; if (arquivo) anexar.mutate(arquivo); }} /></label></Button>
           <h3 className="pt-2 text-sm font-semibold">Versões anteriores</h3>
           {versoes.isLoading ? <p className="py-6 text-center text-sm text-muted-foreground">Carregando…</p> : null}
           {versoes.isError ? <p className="py-6 text-center text-sm text-muted-foreground">{mensagem(versoes.error)}</p> : null}

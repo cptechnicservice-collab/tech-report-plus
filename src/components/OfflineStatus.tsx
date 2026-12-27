@@ -22,6 +22,8 @@ import {
   syncOfflineQueue,
   type QueueItem,
 } from "@/lib/offline";
+import { lerPdfsPendentes, type PdfPendente } from "@/lib/offline.pdfs";
+import { enviarPdfsPendentes } from "@/lib/pdf-enviados";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,6 +90,7 @@ export function OfflineStatus() {
   const [failed, setFailed] = useState(0);
   const [lastSuccessfulSync, setLastSuccessfulSync] = useState<string>();
   const [queueItems, setQueueItems] = useState<QueueItem[]>([]);
+  const [pdfs, setPdfs] = useState<PdfPendente[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [discarding, setDiscarding] = useState<QueueItem | null>(null);
@@ -98,13 +101,14 @@ export function OfflineStatus() {
   const navigate = useNavigate();
 
   const refresh = useCallback(async () => {
-    const [status, items] = await Promise.all([getOfflineQueueStatus(), getQueueItems()]);
+    const [status, items, enviados] = await Promise.all([getOfflineQueueStatus(), getQueueItems(), lerPdfsPendentes()]);
     setOnline(navigator.onLine);
     setAuthenticated(status.authenticated);
     setPending(status.pending);
     setFailed(status.failed);
     setLastSuccessfulSync(status.lastSuccessfulSync);
     setQueueItems(items);
+    setPdfs(enviados);
     if (status.attention > 0 && !attentionShown.current) {
       attentionShown.current = true;
       setDrawerOpen(true);
@@ -130,6 +134,7 @@ export function OfflineStatus() {
         const recovery = await renewAppSession();
         if (!recovery.identity || recovery.status === "transient") return;
         const changedKeys = await syncOfflineQueue({ force });
+        await enviarPdfsPendentes(force);
         if (changedKeys.some(key => key === "relatorios-salvos" || key === "apontamentos")) changedKeys.push("relatorios-apontamentos");
         await Promise.all(
           changedKeys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
@@ -291,7 +296,19 @@ export function OfflineStatus() {
           </div>
           <ScrollArea className="max-h-[62dvh] px-4 pb-6">
             <div className="space-y-3 pb-[env(safe-area-inset-bottom)]">
-              {queueItems.length === 0 ? (
+              {pdfs.map((item) => (
+                <div key={item.id} className="rounded-lg border bg-card p-3">
+                  <Badge variant="outline">PDF enviado</Badge>
+                  <p className="mt-2 truncate text-sm font-semibold">{item.numero ?? "Relatório"}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Guardado neste aparelho · {item.tentativas ?? 0} tentativa{item.tentativas === 1 ? "" : "s"}
+                  </p>
+                  {item.erro ? (
+                    <p className="mt-2 rounded-md bg-destructive/10 p-2 text-xs text-destructive">{item.erro}</p>
+                  ) : null}
+                </div>
+              ))}
+              {queueItems.length === 0 && pdfs.length > 0 ? null : queueItems.length === 0 ? (
                 <div className="py-10 text-center text-sm text-muted-foreground">
                   <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-success" />
                   {time ? `Tudo sincronizado às ${time}` : "Tudo sincronizado"}

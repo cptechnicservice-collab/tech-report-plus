@@ -130,6 +130,6 @@ test("cliente novo ainda na fila: apontamento e peças salvos online esperam a v
   expect([await fimNoServidor(), (await sql("SELECT descricao FROM apontamento_pecas")).length, await getQueueItems()]).toEqual(["10:00:00", 1, []]);
 });
 test("compara valores do app e do banco sem falsas diferenças", () => {
-  expect(mesmoConteudo({ fim: "10:00", km: 10.5, obs: "", x: undefined, l: [{ b: 1, a: 2 }], updated_at: "1" }, { fim: "10:00:00", km: "10.50", obs: null, l: [{ a: 2, b: 1 }], updated_at: "2" })).toBe(true);
-  expect(mesmoConteudo({ fim: "10:00" }, { fim: "12:00:00" })).toBe(false);
+  expect(mesmoConteudo({ trabalho_fim: "10:00", km: 10.5, obs: "", x: undefined, l: [{ b: 1, a: 2 }], updated_at: "1" }, { trabalho_fim: "10:00:00", km: "10.50", obs: null, l: [{ a: 2, b: 1 }], updated_at: "2" })).toBe(true);
+  expect(mesmoConteudo({ trabalho_fim: "10:00" }, { trabalho_fim: "12:00:00" })).toBe(false);
 });

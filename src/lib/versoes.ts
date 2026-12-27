@@ -119,7 +119,10 @@ export async function restaurarVersaoRelatorio(versaoId: string) {
   const versao = await obterVersaoRelatorio(versaoId);
   if (await isRecordPending("relatorios_salvos", versao.id)) throw new Error("Há uma alteração deste relatório esperando sincronização. Sincronize e tente de novo.");
   const { prontas } = await ajustarVinculos("relatorios_salvos", [versao as unknown as Linha]);
-  return saveRelatorioOffline(prontas[0] as unknown as RelatorioSalvo);
+  // The choice is explicit, so it starts from what is in the server now, not from the old version's own revision.
+  const { data: atual, error } = await supabase.from("relatorios_salvos").select("updated_at").eq("id", versao.id).maybeSingle();
+  if (error) throw error;
+  return saveRelatorioOffline({ ...(prontas[0] as unknown as RelatorioSalvo), updated_at: atual?.updated_at ?? "" });
 }
 
 // Compatibility with the regression suite for the original restore planner.

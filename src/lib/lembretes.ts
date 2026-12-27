@@ -3,6 +3,8 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { readCached, writeCached } from "./offline.cache";
+import { baseDaFila, gravarAgora } from "./offline.enviar";
+import { comFila } from "./offline.escrita";
 import { enqueue, getQueueItems, requireUserId } from "./offline.queue";
 import { isOffline, isNetworkError, timeoutSignal } from "./offline.utils";
 import { fetchAllPages } from "./fetch-all-pages";
@@ -18,7 +20,7 @@ export const lembreteSchema = z.object({
   }, "Informe uma data válida.").nullable(),
   concluido: z.boolean(),
 });
-type LembreteWrite = z.infer<typeof lembreteSchema> & { created_at?: string };
+type LembreteWrite = z.infer<typeof lembreteSchema> & { created_at?: string; updated_at?: string | undefined };
 export function ordenarLembretes(items: Lembrete[]) {
   return [...items].sort((a, b) => Number(a.concluido) - Number(b.concluido)
     || (a.data_prevista ?? "9999").localeCompare(b.data_prevista ?? "9999")
@@ -48,29 +50,22 @@ export async function fetchLembretes(): Promise<Lembrete[]> {
 }
 export const lembretesQuery = () => queryOptions({ queryKey: [CACHE_KEY], queryFn: fetchLembretes, networkMode: "always", staleTime: 180_000 });
 
-export async function saveLembreteOffline(input: LembreteWrite) {
+async function saveLembreteDireto(input: LembreteWrite) {
   const payload = lembreteSchema.parse(input);
   const userId = await requireUserId();
   const cached = (await readCached<Lembrete[]>(CACHE_KEY)) ?? [];
   const now = new Date().toISOString();
   const existing = cached.find((item) => item.id === payload.id);
   const record: Lembrete = { ...payload, user_id: userId, created_at: existing?.created_at ?? input.created_at ?? now, updated_at: now };
-  let queued = true;
-  // An existing pending operation must coalesce in the queue, not race an online write.
-  const pending = (await getQueueItems()).some((item) => item.entity === "lembretes" && item.recordId === record.id);
-  if (!isOffline() && !pending) {
-    try {
-      const { error } = await supabase.from("lembretes").upsert(record, { onConflict: "id" }).abortSignal(timeoutSignal());
-      if (error) throw error;
-      queued = false;
-    } catch (error) { if (!isNetworkError(error)) throw error; }
-  }
-  if (queued) await enqueue({ entity: "lembretes", action: "upsert", recordId: record.id, payload: record, userId });
+  const envio = await gravarAgora({ entity: "lembretes", recordId: record.id, payload: record, userId, revisao: input.updated_at ?? existing?.updated_at });
+  const queued = !envio.gravado;
+  if (envio.gravado) { if (envio.em) record.updated_at = envio.em; }
+  else await enqueue({ entity: "lembretes", action: "upsert", recordId: record.id, payload: record, userId, ...envio.fila });
   await writeCached(CACHE_KEY, ordenar([record, ...cached.filter((item) => item.id !== record.id)]));
   return { record, queued };
 }
 
-export async function deleteLembreteOffline(id: string) {
+async function deleteLembreteDireto(id: string) {
   const userId = await requireUserId();
   const cached = (await readCached<Lembrete[]>(CACHE_KEY)) ?? [];
   const pending = (await getQueueItems()).some((item) => item.entity === "lembretes" && item.recordId === id);
@@ -82,7 +77,9 @@ export async function deleteLembreteOffline(id: string) {
       queued = false;
     } catch (error) { if (!isNetworkError(error)) throw error; }
   }
-  if (queued) await enqueue({ entity: "lembretes", action: "delete", recordId: id, userId });
+  if (queued) await enqueue({ entity: "lembretes", action: "delete", recordId: id, userId, ...(await baseDaFila("lembretes", id, userId, cached.find((item) => item.id === id)?.updated_at)) });
   await writeCached(CACHE_KEY, cached.filter((item) => item.id !== id));
   return { queued };
 }
+export const saveLembreteOffline = comFila("lembretes", (input: LembreteWrite) => input.id, saveLembreteDireto);
+export const deleteLembreteOffline = comFila("lembretes", (id: string) => id, deleteLembreteDireto);

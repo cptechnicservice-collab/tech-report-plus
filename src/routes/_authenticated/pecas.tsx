@@ -69,6 +69,7 @@ function Pecas() {
       descricao: draft.descricao.trim(), codigo: draft.codigo.trim() || null,
       unidade: draft.unidade.trim() || "unidade", preco: parsedPrice,
       observacoes: draft.observacoes.trim() || null, foto_data_url: draft.foto_data_url,
+      ...(editing && editing !== "new" ? { updated_at: editing.updated_at } : {}),
     }),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["pecas"] });

@@ -79,6 +79,7 @@ function BackupPage() {
       {gerar.data ? <>
         <p role="status" className="text-sm font-semibold">Pronto e conferido: {gerar.data.registros} registros, {gerar.data.historico} versões antigas, {gerar.data.arquivos} fotos e comprovantes, {tamanho(gerar.data.arquivo.size)}.</p>
         {gerar.data.ausentes > 0 ? <p className="text-sm text-warning-foreground">{gerar.data.ausentes} arquivo(s) não puderam ser lidos e ficaram fora do backup.</p> : null}
+        {gerar.data.pdfsPendentes > 0 ? <p className="text-sm font-semibold text-destructive">Atenção: {gerar.data.pdfsPendentes} PDF(s) enviados a clientes ainda estão só neste aparelho e ficaram fora do backup. Sincronize e prepare o backup de novo.</p> : null}
         <Button className="h-12 w-full rounded-2xl" onClick={() => void salvarArquivoBackup(gerar.data.arquivo)}><Download className="mr-2 h-5 w-5" />Salvar arquivo</Button>
       </> : <Button className="h-12 w-full rounded-2xl" disabled={ocupado || Boolean(problemaSenha)} onClick={() => gerar.mutate()}>{gerar.isPending ? andamento || "Preparando…" : "Preparar backup"}</Button>}
     </Section>
