@@ -3,7 +3,7 @@ import type { TablesUpdate } from "@/integrations/supabase/types";
 import type { Entity, QueueItem } from "./offline.types";
 import { database } from "./offline.storage";
 import { esperarNaFila, isOffline, timeoutSignal } from "./offline.utils";
-import { mesmoConteudo } from "./offline.versao";
+import { mesmoConteudo, resumirConteudo, SEM_REVISAO } from "./offline.versao";
 
 type Conflito = NonNullable<QueueItem["conflito"]>;
 type Resposta = { conflito: Conflito } | { em: string | null };
@@ -20,7 +20,7 @@ const doServidor = (valor?: string | null): valor is string => typeof valor === 
 
 function anotarRevisao(recordId: string, em: string, anterior?: string) {
   const atual = revisoes.get(recordId);
-  const de = [...(atual?.de ?? []), ...(atual ? [atual.em] : []), ...(anterior ? [anterior] : [])].filter((valor, i, lista) => valor !== em && lista.indexOf(valor) === i);
+  const de = [...(atual?.de ?? []), ...(atual ? [atual.em] : []), ...(anterior && anterior !== SEM_REVISAO ? [anterior] : [])].filter((valor, i, lista) => valor !== em && lista.indexOf(valor) === i);
   revisoes.set(recordId, { em, de });
 }
 
@@ -29,6 +29,7 @@ export const esquecerRevisoes = (recordId?: string) => { if (recordId) revisoes.
 
 function revisaoDe(recordId: string, informada?: string | null): string | undefined {
   const propria = revisoes.get(recordId);
+  if (informada === SEM_REVISAO) return informada;
   if (!doServidor(informada)) return propria?.em;
   return propria?.de.includes(informada) ? propria.em : informada;
 }
@@ -36,15 +37,11 @@ function revisaoDe(recordId: string, informada?: string | null): string | undefi
 type Enviados = Pick<QueueItem, "tentado" | "tentados">;
 const igual = (a: Record<string, unknown>, b: Record<string, unknown>) => mesmoConteudo(a, b) && mesmoConteudo(b, a);
 const enviados = (item: Enviados) => [...(item.tentados ?? []), ...(item.tentado ? [item.tentado] : [])].filter((conteudo, i, lista) => lista.findIndex((outro) => igual(outro, conteudo)) === i);
-/**
- * Any content sent without an answer may be the one the server has, so none is forgotten while the change waits.
- * The list is only shortened for very long series, keeping the first one, and earlier for contents with embedded photos.
- */
+/** Any content sent without an answer may be the one the server has, so all are remembered, in compact form, while the change waits. */
 export function lembrarEnvio<T extends Enviados>(item: T, payload: Record<string, unknown>) {
   const { tentado: _antigo, ...resto } = item;
-  const lista = enviados({ tentados: [...enviados(item), payload] });
-  const limite = JSON.stringify(payload).length > 300_000 ? 5 : 30;
-  return { ...resto, tentados: lista.length > limite ? [...lista.slice(0, 1), ...lista.slice(1 - limite)] : lista };
+  const lista = enviados({ tentados: [...enviados(item), payload].map(resumirConteudo) });
+  return { ...resto, tentados: lista.length > 200 ? [...lista.slice(0, 1), ...lista.slice(-199)] : lista };
 }
 
 /** Never overwrites: a row created meanwhile by another device returns 23505. */

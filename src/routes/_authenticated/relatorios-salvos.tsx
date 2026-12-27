@@ -29,6 +29,7 @@ import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/
 import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
 import { guardarPdfEnviado } from "@/lib/pdf-enviados";
+import { confirmarCopiaAntiga } from "@/lib/list-cache";
 import { generateClientReport, generatePaymentReceipt } from "@/lib/pdf-report";
 import { alertaApontamentosRelatorio, fetchRelatoriosComApontamentos, etapaRelatorio, fetchRelatoriosSalvos, fetchRelatorioSalvo, formasPagamento, saldoRelatorio, statusPagamento, statusRelatorioOptions, type AnexoDespesa, type DespesaRelatorio, type EtapaRelatorio, type FormaPagamento, type PagamentoStatus, type RelatorioSalvo, type RelatorioResumo, type StatusRelatorio } from "@/lib/relatorios";
 
@@ -279,6 +280,7 @@ function RelatoriosSalvos() {
     setGeneratingId(summary.id);
     try {
       const item = await fetchRelatorioSalvo(summary.id);
+      if (!confirmarCopiaAntiga(item)) return;
       await generateClientReport(
         item.cliente_snapshot,
         item.apontamentos_snapshot,
@@ -508,6 +510,7 @@ function RelatoriosSalvos() {
     setGeneratingId(`recibo-${summary.id}`);
     try {
       const item = await fetchRelatorioSalvo(summary.id);
+      if (!confirmarCopiaAntiga(item)) return;
       if (!item.data_recebimento || !item.forma_pagamento || item.valor_recebido <= 0) return;
       const ultimaPaga = [...item.parcelas].filter((p) => p.pago_em).sort((a, b) => (b.pago_em ?? "").localeCompare(a.pago_em ?? "") || b.numero - a.numero)[0];
       await generatePaymentReceipt({

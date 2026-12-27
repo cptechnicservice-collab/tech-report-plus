@@ -13,6 +13,7 @@ import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatD
 import { apontamentoAlterado } from "@/lib/apontamento-alterado";
 import { arredondarCentavos, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temValorUsd, textoDespesasUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
 import { resumirDiariasUsd } from "@/lib/diarias-resumo";
+import { confirmarCopiaAntiga } from "@/lib/list-cache";
 import { generateClientReport } from "@/lib/pdf-report";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
@@ -423,6 +424,7 @@ function Relatorio() {
       toast.warning("Informe a cotação do dólar e a data da cotação");
       return;
     }
+    if (!confirmarCopiaAntiga(relatorioEmEdicao)) return;
     setGenerating(true);
     try {
       if (!pecasValidas) {

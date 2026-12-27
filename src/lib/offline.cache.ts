@@ -1,5 +1,6 @@
 import type { PersistedClient } from "@tanstack/react-query-persist-client";
-import type { Entity } from "./offline.types";
+import type { Entity, QueueItem } from "./offline.types";
+import { SEM_REVISAO } from "./offline.versao";
 import { activeUserId, database, scopedKey, CACHE_CLIENTES, CACHE_APONTAMENTOS, CACHE_APONTAMENTO_PECAS, CACHE_VALORES, CACHE_AGENDAMENTOS, CACHE_PECAS, CACHE_RELATORIOS, CACHE_EMPRESA, CACHE_ORCAMENTOS } from "./offline.storage";
 export async function readCached<T>(key: string): Promise<T | undefined> {
   if (typeof indexedDB === "undefined") return undefined;
@@ -48,5 +49,19 @@ export async function anotarRevisaoNoCache(entity: Entity, recordId: string, em:
   const valor = await tx.store.get(chave) as { id: string } | { id: string }[] | undefined;
   const marcar = (linha: { id: string }) => linha.id === recordId ? { ...linha, updated_at: em } : linha;
   if (valor) await tx.store.put(Array.isArray(valor) ? valor.map(marcar) : marcar(valor), chave);
+  await tx.done;
+}
+
+/** A discarded edit must not pass for a confirmed copy: after a conflict it leaves the device; otherwise it stays only until the next list. */
+export async function esquecerEdicao(item: Pick<QueueItem, "entity" | "action" | "recordId" | "payload" | "userId" | "conflito">) {
+  if (item.action !== "upsert") return;
+  const id = item.entity === "orcamento_itens" ? item.payload?.["orcamento_id"] : item.recordId;
+  const tx = (await database()).transaction("cache", "readwrite");
+  const chave = `${item.userId}:${LISTA_DA_ENTIDADE[item.entity]}`;
+  const valor = await tx.store.get(chave) as { id: string } | { id: string }[] | undefined;
+  const marcar = (linha: { id: string }) => linha.id === id ? { ...linha, updated_at: SEM_REVISAO } : linha;
+  if (Array.isArray(valor)) await tx.store.put(item.conflito ? valor.filter((linha) => linha.id !== id) : valor.map(marcar), chave);
+  else if (valor && item.conflito) await tx.store.delete(chave);
+  else if (valor) await tx.store.put(marcar(valor), chave);
   await tx.done;
 }

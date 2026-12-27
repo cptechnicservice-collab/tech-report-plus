@@ -28,7 +28,7 @@ import { deleteApontamentoOffline, saveApontamentoOffline as salvar, saveApontam
 import { database } from "@/lib/offline.storage";
 import { esquecerRevisoes } from "@/lib/offline.enviar";
 import { syncOfflineQueue } from "@/lib/offline.sync";
-import { fetchRelatorioSalvo } from "@/lib/relatorios";
+import { fetchRelatorioSalvo, type RelatorioSalvo } from "@/lib/relatorios";
 import { limparAoSair } from "@/lib/sair";
 
 const id = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -168,4 +168,41 @@ test("R1: descartar o apontamento em conflito leva junto a exclusão antiga de p
   internet(false); await expect(discardQueueItem(conflito)).rejects.toThrow("Conecte-se"); expect(await fila()).toHaveLength(2);
   internet(true); await discardQueueItem(conflito); await sincronizar();
   expect([await fila(), await sql("SELECT descricao FROM apontamento_pecas")]).toEqual([[], [{ descricao: "Original" }]]);
+});
+const relatorioFicticio = (total: number, revisao: string) => ({ id: id(60), user_id: CONTA, cliente_id: CLIENTE, cliente_nome: "HOMAG", inicio: "2026-12-01", fim: "2026-12-01", cliente_snapshot: { id: CLIENTE, nome: "HOMAG" }, created_at: "2026-12-01T00:00:00+00:00",
+  total_geral: total, financeiro_snapshot: { totalGeral: total }, apontamentos_snapshot: [], valores_snapshot: [], pecas_snapshot: [], updated_at: revisao }) as unknown as RelatorioSalvo;
+const totalNoServidor = async () => (await sql("SELECT total_geral::int t FROM relatorios_salvos"))[0]?.["t"];
+const listar = async () => { const linhas = await sql("SELECT to_jsonb(r)-'financeiro_snapshot'-'apontamentos_snapshot'-'valores_snapshot'-'pecas_snapshot'-'cliente_snapshot' l FROM relatorios_salvos r"); return mergeListCache("relatorios-salvos", "relatorios_salvos", linhas.map((linha) => linha["l"] as { id: string; updated_at: string })); };
+const abrirSemRede = async () => { internet(false); m.antes = 9; try { return await fetchRelatorioSalvo(id(60)); } finally { m.antes = 0; internet(true); } };
+test("G1: cópia antiga nunca vira versão própria; salvar dela sempre pergunta", async () => {
+  await saveRelatorioOffline(relatorioFicticio(100, "")); await saveRelatorioOffline(await fetchRelatorioSalvo(id(60))); const completo = await fetchRelatorioSalvo(id(60));
+  await writeCached("relatorios-salvos", [{ ...completo, updated_at: "2026-12-01T00:00:00.000Z" }]); await listar();
+  const copia = await abrirSemRede();
+  expect((await saveRelatorioOffline(copia)).queued).toBe(false);
+  const novo = await fetchRelatorioSalvo(id(60)); await saveRelatorioOffline({ ...novo, total_geral: 200 }); expect(await totalNoServidor()).toBe(200);
+  expect((await saveRelatorioOffline({ ...copia, observacao_relatorio: "Editado" })).queued).toBe(true);
+  expect([await totalNoServidor(), await conflitos()]).toEqual([200, ["alterado"]]);
+});
+test("G2: edição descartada não volta como cópia guardada; a última cópia confirmada continua", async () => {
+  await saveRelatorioOffline(relatorioFicticio(200, "")); await writeCached("relatorios-salvos", [relatorioFicticio(100, "2026-12-01T00:00:00.000Z")]); await listar();
+  const copia = await abrirSemRede();
+  await saveRelatorioOffline({ ...copia, total_geral: 110, financeiro_snapshot: { ...copia.financeiro_snapshot, totalGeral: 110 } });
+  await discardQueueItem((await fila())[0]!.queueId!); await listar();
+  const depois = await abrirSemRede();
+  expect([await totalNoServidor(), depois.total_geral, depois.financeiro_snapshot.totalGeral]).toEqual([200, 100, 100]);
+});
+test("G2: descartar uma alteração sem conflito também não mistura itens dela com o relatório do servidor", async () => {
+  await saveRelatorioOffline(relatorioFicticio(200, "")); const aberto = await fetchRelatorioSalvo(id(60));
+  internet(false); await saveRelatorioOffline({ ...aberto, total_geral: 110, financeiro_snapshot: { ...aberto.financeiro_snapshot, totalGeral: 110 } }); internet(true);
+  await discardQueueItem((await fila())[0]!.queueId!); await listar();
+  await expect(abrirSemRede()).rejects.toThrow();
+  expect((await fetchRelatorioSalvo(id(60))).financeiro_snapshot.totalGeral).toBe(200);
+});
+test("F1: com foto grande, nenhum envio sem resposta é esquecido e a fila continua pequena", async () => {
+  await saveRelatorioOffline(relatorioFicticio(1, "")); const aberto = await fetchRelatorioSalvo(id(60));
+  const edicao = (total: number) => ({ ...aberto, total_geral: total, pecas_snapshot: [{ foto_data_url: "x".repeat(310_000) }] }) as unknown as RelatorioSalvo;
+  m.antes = 1; await saveRelatorioOffline(edicao(2)); m.depois = 1; await saveRelatorioOffline(edicao(3));
+  for (let total = 4; total < 12; total += 1) { m.antes = 1; await saveRelatorioOffline(edicao(total)); }
+  expect(JSON.stringify((await fila())[0]?.tentados).length).toBeLessThan(100_000);
+  await sincronizar(); expect([await totalNoServidor(), await fila()]).toEqual([11, []]);
 });
