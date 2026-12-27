@@ -3,7 +3,7 @@ import { normalizeSearchText, type Cliente } from "@/lib/apontamentos";
 import type { TotaisFinanceiros } from "@/lib/financeiro";
 import type { RelatorioSalvo } from "@/lib/relatorios";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
-import { cacheCompleteRecord, measureList, mergeListCache } from "@/lib/list-cache";
+import { cacheCompleteRecord, lerCopiaAntiga, measureList, mergeListCache } from "@/lib/list-cache";
 import { getQueueItems } from "@/lib/offline.queue";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
 
@@ -149,6 +149,8 @@ export async function fetchOrcamento(id: string): Promise<Orcamento> {
     return record;
   } catch (error) {
     if (cached?.itens) return cached;
+    const copia = await lerCopiaAntiga<Orcamento>(offlineCacheKeys.orcamentos, id, error);
+    if (copia?.itens) return copia;
     throw error;
   }
 }

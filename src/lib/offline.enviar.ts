@@ -20,7 +20,7 @@ const doServidor = (valor?: string | null): valor is string => typeof valor === 
 
 function anotarRevisao(recordId: string, em: string, anterior?: string) {
   const atual = revisoes.get(recordId);
-  const de = [...(atual?.de ?? []), ...(atual ? [atual.em] : []), ...(anterior ? [anterior] : [])].filter((valor, i, lista) => valor !== em && lista.indexOf(valor) === i).slice(-5);
+  const de = [...(atual?.de ?? []), ...(atual ? [atual.em] : []), ...(anterior ? [anterior] : [])].filter((valor, i, lista) => valor !== em && lista.indexOf(valor) === i);
   revisoes.set(recordId, { em, de });
 }
 
@@ -33,11 +33,18 @@ function revisaoDe(recordId: string, informada?: string | null): string | undefi
   return propria?.de.includes(informada) ? propria.em : informada;
 }
 
-const enviados = (item: Pick<QueueItem, "tentado" | "tentados">) => [...(item.tentados ?? []), ...(item.tentado ? [item.tentado] : [])];
-/** Keeps the last contents sent; only a confirmed answer removes them, together with the queued change. */
-export function lembrarEnvio(item: Pick<QueueItem, "tentado" | "tentados">, payload: Record<string, unknown>) {
-  const antes = enviados(item);
-  return { tentados: antes.some((outro) => mesmoConteudo(outro, payload) && mesmoConteudo(payload, outro)) ? antes : [...antes, payload].slice(-3) };
+type Enviados = Pick<QueueItem, "tentado" | "tentados">;
+const igual = (a: Record<string, unknown>, b: Record<string, unknown>) => mesmoConteudo(a, b) && mesmoConteudo(b, a);
+const enviados = (item: Enviados) => [...(item.tentados ?? []), ...(item.tentado ? [item.tentado] : [])].filter((conteudo, i, lista) => lista.findIndex((outro) => igual(outro, conteudo)) === i);
+/**
+ * Any content sent without an answer may be the one the server has, so none is forgotten while the change waits.
+ * The list is only shortened for very long series, keeping the first one, and earlier for contents with embedded photos.
+ */
+export function lembrarEnvio<T extends Enviados>(item: T, payload: Record<string, unknown>) {
+  const { tentado: _antigo, ...resto } = item;
+  const lista = enviados({ tentados: [...enviados(item), payload] });
+  const limite = JSON.stringify(payload).length > 300_000 ? 5 : 30;
+  return { ...resto, tentados: lista.length > limite ? [...lista.slice(0, 1), ...lista.slice(1 - limite)] : lista };
 }
 
 /** Never overwrites: a row created meanwhile by another device returns 23505. */
@@ -138,7 +145,7 @@ export async function gravarAgora(op: { entity: Entity; recordId: string; payloa
     return { gravado: true, ...(resposta.em ? { em: resposta.em } : {}) };
   } catch (error) {
     if (!esperarNaFila(error)) throw error;
-    return { gravado: false, fila: { ...fila, ...lembrarEnvio(fila, op.payload) } };
+    return { gravado: false, fila: lembrarEnvio(fila, op.payload) };
   }
 }
 

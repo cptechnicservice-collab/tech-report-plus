@@ -189,7 +189,8 @@ export function OfflineStatus() {
 
   const discard = async () => {
     if (discarding?.queueId == null) return;
-    await discardQueueItem(discarding.queueId);
+    try { await discardQueueItem(discarding.queueId); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível descartar agora."); return; }
     setDiscarding(null);
     await refresh();
     // Shows the server version again in place of the discarded one.

@@ -7,7 +7,7 @@ import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import type { ReportPartItem } from "@/lib/pdf-report";
 import { localTodayISO, recebimentosDoRelatorio, type Parcela } from "@/lib/parcelas";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
-import { cacheCompleteRecord, measureList, mergeListCache } from "@/lib/list-cache";
+import { cacheCompleteRecord, lerCopiaAntiga, measureList, mergeListCache } from "@/lib/list-cache";
 import { getQueueItems, isRecordPending } from "@/lib/offline.queue";
 
 export type AnexoDespesa = string | {
@@ -360,6 +360,8 @@ export async function fetchRelatorioSalvo(id: string): Promise<RelatorioSalvo> {
     return await completar(data as unknown as RelatorioSalvo);
   } catch (error) {
     if (complete) return completar(cached);
+    const copia = await lerCopiaAntiga<RelatorioSalvo>(offlineCacheKeys.relatorios, id, error);
+    if (copia) return normalizeRelatorio(copia);
     throw error;
   }
 }

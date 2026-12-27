@@ -24,10 +24,11 @@ import { lerBackup, restaurarBackup } from "@/lib/backup";
 import { mergeListCache } from "@/lib/list-cache";
 import { readCached, writeCached } from "@/lib/offline.cache";
 import { discardQueueItem, getQueueItems as fila, retryQueueItem } from "@/lib/offline.queue";
-import { deleteApontamentoOffline, saveApontamentoOffline as salvar, saveApontamentoPecasOffline as salvarPecas } from "@/lib/offline.records";
+import { deleteApontamentoOffline, saveApontamentoOffline as salvar, saveApontamentoPecasOffline as salvarPecas, saveRelatorioOffline } from "@/lib/offline.records";
 import { database } from "@/lib/offline.storage";
 import { esquecerRevisoes } from "@/lib/offline.enviar";
 import { syncOfflineQueue } from "@/lib/offline.sync";
+import { fetchRelatorioSalvo } from "@/lib/relatorios";
 import { limparAoSair } from "@/lib/sair";
 
 const id = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -126,4 +127,45 @@ test("P1: excluir com internet pergunta quando outro aparelho mudou o registro",
   await retryQueueItem((await fila())[0]!.queueId!); await sincronizar();
   expect([await fim(), await fila()]).toEqual([undefined, []]);
   await salvar(apontamento("10:00")); expect((await deleteApontamentoOffline(APONT)).queued).toBe(false); expect(await fim()).toBeUndefined();
+});
+test.each([3, 8])("F1: %s edições com queda de sinal depois de uma resposta perdida não criam conflito", async (vezes) => {
+  await salvar(apontamento("10:00")); const aberta = await revisao();
+  m.depois = 1; await salvar(apontamento("11:00", aberta));
+  for (let i = 0; i < vezes; i += 1) { m.antes = 1; await salvar(apontamento(`${12 + i}:00`, aberta)); m.antes = 1; await sincronizar(); }
+  await sincronizar();
+  expect([await fim(), await fila()]).toEqual([`${11 + vezes}:00:00`, []]);
+});
+test("F2: salvar muitas vezes na mesma tela não cria conflito", async () => {
+  await salvar(apontamento("10:00")); const aberta = await revisao();
+  for (let hora = 11; hora < 23; hora += 1) expect((await salvar(apontamento(`${hora}:00`, aberta))).queued).toBe(false);
+  expect(await fim()).toBe("22:00:00");
+});
+test("F3: relatório com versão nova ainda não aberta mostra a cópia guardada sem internet, e salvar dela pergunta", async () => {
+  const linha = { user_id: CONTA, cliente_id: CLIENTE, cliente_nome: "HOMAG", inicio: "2026-12-01", fim: "2026-12-01", cliente_snapshot: { id: CLIENTE, nome: "HOMAG" }, created_at: "2026-12-01T00:00:00+00:00" };
+  await sql("INSERT INTO relatorios_salvos(id,user_id,cliente_id,cliente_nome,inicio,fim,cliente_snapshot,total_geral) VALUES($1,$2,$3,'HOMAG','2026-12-01','2026-12-01','{\"nome\":\"HOMAG\"}',200)", [id(60), CONTA, CLIENTE]);
+  const completo = { ...linha, id: id(60), total_geral: 100, financeiro_snapshot: { totalGeral: 100 }, apontamentos_snapshot: [], valores_snapshot: [], pecas_snapshot: [], updated_at: "2026-12-01T00:00:00.000Z" };
+  await writeCached("relatorios-salvos", [completo]);
+  await mergeListCache("relatorios-salvos", "relatorios_salvos", [{ id: id(60), user_id: CONTA, total_geral: 200, updated_at: "2026-12-02T00:00:00+00:00" } as { id: string; updated_at: string }]);
+  internet(false); m.antes = 9;
+  const copia = await fetchRelatorioSalvo(id(60)); m.antes = 0;
+  expect([copia.total_geral, copia.financeiro_snapshot.totalGeral]).toEqual([100, 100]);
+  internet(true); expect((await saveRelatorioOffline({ ...copia, observacao_relatorio: "Editado" })).queued).toBe(true);
+  expect([await conflitos(), (await sql("SELECT total_geral::int t FROM relatorios_salvos"))[0]]).toEqual([["alterado"], { t: 200 }]);
+});
+test("F4: fila da versão anterior passa para o formato novo sem acumular repetidos", async () => {
+  await salvar(apontamento("10:00")); const aberta = await revisao();
+  internet(false); await salvar(apontamento("13:00", aberta)); internet(true);
+  const [item] = await fila(); await (await database()).put("queue", { ...item!, tentado: apontamento("11:00") });
+  for (let i = 0; i < 4; i += 1) { m.antes = 1; await sincronizar(); }
+  const [depois] = await fila(); expect([depois?.tentados?.length, depois?.tentado]).toEqual([2, undefined]);
+  await sincronizar(); expect([await fim(), await fila()]).toEqual(["13:00:00", []]);
+});
+test("R1: descartar o apontamento em conflito leva junto a exclusão antiga de peça; sem internet, espera", async () => {
+  await salvar(apontamento("10:00")); await salvarPecas(APONT, [peca]); const aberta = await revisao();
+  await outroAparelho("12:00"); await salvar(apontamento("11:00", aberta));
+  await naFila({ entity: "apontamento_pecas", action: "delete", recordId: PECA });
+  const conflito = (await fila()).find((item) => item.conflito)!.queueId!;
+  internet(false); await expect(discardQueueItem(conflito)).rejects.toThrow("Conecte-se"); expect(await fila()).toHaveLength(2);
+  internet(true); await discardQueueItem(conflito); await sincronizar();
+  expect([await fila(), await sql("SELECT descricao FROM apontamento_pecas")]).toEqual([[], [{ descricao: "Original" }]]);
 });

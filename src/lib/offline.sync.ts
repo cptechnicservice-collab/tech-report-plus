@@ -30,6 +30,17 @@ async function descobrirPai(item: QueueItem, campo: string): Promise<unknown> {
   return (data as Record<string, unknown> | null)?.[campo];
 }
 
+/** Needed before a record is discarded: an old delete without its record would run later and remove an item that must stay. */
+export async function vincularItensAntigos(userId: string) {
+  for (const item of await (await database()).getAll("queue")) {
+    const campo = PAI[item.entity]?.[1];
+    if (!campo || item.userId !== userId || item.queueId == null || item.payload?.[campo]) continue;
+    if (isOffline()) throw new Error("Conecte-se à internet para descartar com segurança.");
+    const pai = await descobrirPai(item, campo);
+    if (pai) await atualizarNaFila(item.queueId, (atual) => ({ ...atual, payload: { ...atual.payload, [campo]: pai } }));
+  }
+}
+
 async function runOfflineQueue(force: boolean): Promise<string[]> {
   const syncedQueryKeys = new Set<string>();
   if (isOffline() || typeof indexedDB === "undefined") return [];
@@ -70,7 +81,7 @@ async function runOfflineQueue(force: boolean): Promise<string[]> {
           if (paiId && !item.payload?.[pai[1]]) await atualizarNaFila(queueId, (atual) => ({ ...atual, payload: { ...atual.payload, [pai[1]]: paiId } }));
           if ((await db.getAllFromIndex("queue", "entity", pai[0])).some((outro) => outro.userId === userId && outro.recordId === paiId)) return;
         }
-        const resposta = await enviarOperacao(item, () => atualizarNaFila(queueId, (atual) => ({ ...atual, ...lembrarEnvio(atual, item.payload ?? {}) })));
+        const resposta = await enviarOperacao(item, () => atualizarNaFila(queueId, (atual) => lembrarEnvio(atual, item.payload ?? {})));
         // The account changed meanwhile: the server answered for another one, so nothing is concluded.
         if (await activeUserId() !== userId) { parar = true; return; }
         if ("conflito" in resposta) { await atualizarNaFila(queueId, (atual) => ({ ...atual, ...marcarConflito(resposta.conflito, atual.attempts) })); return; }

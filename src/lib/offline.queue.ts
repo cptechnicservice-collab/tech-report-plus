@@ -1,6 +1,7 @@
 import type { Entity, QueueItem } from "./offline.types";
 import { database, activeUserId, emitChange, OFFLINE_EVENT, LAST_SYNC_KEY } from "./offline.storage";
 import { lerPdfsPendentes } from "./offline.pdfs";
+import { vincularItensAntigos } from "./offline.sync";
 import { atualizarNaFila, trocarNaFila, type NovaOperacao } from "./offline.escrita";
 export async function pendingCount() {
   if (typeof indexedDB === "undefined") return 0;
@@ -99,6 +100,7 @@ export async function discardQueueItem(queueId: number) {
   if (!userId) return false;
   const item = await (await database()).get("queue", queueId);
   if (item?.userId !== userId) return false;
+  if (item.conflito) await vincularItensAntigos(userId);
   // Parts and quote lines saved together with the discarded version go with it.
   await trocarNaFila([], (outro) => outro.queueId === queueId || (Boolean(item.conflito) && outro.userId === userId
     && (outro.payload?.["apontamento_id"] === item.recordId || outro.payload?.["orcamento_id"] === item.recordId)));

@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import { fetchAllPages } from "@/lib/fetch-all-pages";
-import { cacheCompleteRecord, measureList, mergeListCache } from "@/lib/list-cache";
+import { cacheCompleteRecord, lerCopiaAntiga, measureList, mergeListCache } from "@/lib/list-cache";
 import { isRecordPending } from "@/lib/offline.queue";
 
 export type Peca = {
@@ -45,7 +45,10 @@ export async function fetchPeca(id: string): Promise<Peca> {
     await cacheCompleteRecord(offlineCacheKeys.pecas, data);
     return data;
   } catch (error) {
+    const semFoto: Omit<Peca, "foto_data_url"> | undefined = cached;
     if (cached && "foto_data_url" in cached) return cached;
+    const copia = semFoto ? await lerCopiaAntiga<Peca>(offlineCacheKeys.pecas, id, error) : undefined;
+    if (semFoto && copia) return { ...semFoto, foto_data_url: copia.foto_data_url, updated_at: copia.updated_at };
     throw error;
   }
 }

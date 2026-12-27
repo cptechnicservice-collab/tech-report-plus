@@ -1,5 +1,7 @@
+import { toast } from "sonner";
 import { readCached, writeCached } from "@/lib/offline.cache";
 import { getQueueItems } from "@/lib/offline.queue";
+import { isNetworkError, isOffline } from "@/lib/offline.utils";
 import type { Entity } from "@/lib/offline.types";
 
 /** Merge projections without replacing complete offline snapshots or pending local writes. */
@@ -8,14 +10,33 @@ export async function mergeListCache<T extends { id: string; updated_at?: string
   const pending = (await getQueueItems()).filter((op) => op.entity === entity);
   const pendingIds = new Set(pending.map((op) => op.recordId));
   const byId = new Map(cached.map((row) => [row.id, row]));
+  const copias: T[] = [];
   const merged = rows.filter((row) => !pendingIds.has(row.id)).map((row) => {
     const antigo = byId.get(row.id);
-    // Snapshots of another revision are never mixed with the new totals: the complete record is read again when opened.
-    return antigo?.updated_at && row.updated_at && antigo.updated_at !== row.updated_at ? row : { ...antigo, ...row };
+    if (!antigo?.updated_at || !row.updated_at || antigo.updated_at === row.updated_at) return { ...antigo, ...row };
+    // Snapshots of another revision are never mixed with the new totals. The last complete copy stays apart, to be read without internet.
+    if (Object.keys(antigo).some((campo) => !(campo in row))) copias.push(antigo);
+    return row;
   });
   merged.push(...cached.filter((row) => pending.some((op) => op.recordId === row.id && op.action === "upsert")));
+  if (copias.length > 0) {
+    const novas = new Set(copias.map((row) => row.id));
+    await writeCached(`${key}-copia`, [...copias, ...(await readCached<T[]>(`${key}-copia`) ?? []).filter((row) => !novas.has(row.id))].slice(0, 100));
+  }
   await writeCached(key, merged);
   return merged;
+}
+
+/**
+ * Last complete copy of a record whose newer version was never opened on this device. Its revision never matches
+ * the server, so saving from it always asks which version stays.
+ */
+export async function lerCopiaAntiga<T extends { id: string; updated_at: string }>(key: string, id: string, error: unknown): Promise<T | undefined> {
+  if (!isOffline() && !isNetworkError(error)) return undefined;
+  const copia = (await readCached<T[]>(`${key}-copia`))?.find((row) => row.id === id);
+  if (!copia) return undefined;
+  toast.info(`Sem conexão: esta é a cópia guardada em ${new Date(copia.updated_at).toLocaleDateString("pt-BR")}. Pode haver uma versão mais nova.`, { id: "copia-antiga", duration: 8_000 });
+  return { ...copia, updated_at: "1970-01-01T00:00:00+00:00" };
 }
 
 export async function cacheCompleteRecord<T extends { id: string }>(key: string, record: T) {
