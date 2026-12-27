@@ -36,7 +36,9 @@ export function useFormDraft<T>({ key, value, restore, enabled = true }: {
   }, [enabled, storageKey]);
 
   useEffect(() => {
-    if (!enabled || !ready || serialized === baseline) return;
+    if (!enabled || !ready) return;
+    // Back to the saved content: an old draft would return on the next visit.
+    if (serialized === baseline) { window.localStorage.removeItem(storageKey); return; }
     const timer = window.setTimeout(() => {
       try {
         window.localStorage.setItem(storageKey, serialized);

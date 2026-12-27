@@ -55,3 +55,10 @@ export function semanaDe(iso: string): string[] {
   base.setUTCDate(base.getUTCDate() - ((base.getUTCDay() + 6) % 7));
   return Array.from({ length: 7 }, (_, i) => new Date(base.getTime() + i * 86_400_000).toISOString().slice(0, 10));
 }
+
+/** Entry to open when a day is tapped; tapping the same day again goes through its other entries. */
+export function outroDoDia<T extends { id: string; data: string }>(lista: T[], dia: string, atualId: string): T | undefined {
+  const doDia = lista.filter((item) => item.data === dia);
+  const proximo = doDia[(doDia.findIndex((item) => item.id === atualId) + 1) % doDia.length];
+  return proximo?.id === atualId ? undefined : proximo;
+}

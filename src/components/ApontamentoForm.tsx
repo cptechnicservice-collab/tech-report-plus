@@ -51,7 +51,8 @@ import { selecionarDiaria, selecionarRefeicao, type DiariaTipo } from "@/lib/ref
 
 import { detectarSobreposicoes, conflitosNaoConfirmados } from "@/lib/sobreposicao";
 import { confirmarAlerta } from "@/lib/alertas";
-import { barraDoDia, semanaDe, usdDoApontamento } from "@/lib/apontamento-resumo";
+import { nomeCurto } from "@/lib/pendencias";
+import { barraDoDia, outroDoDia, semanaDe, usdDoApontamento } from "@/lib/apontamento-resumo";
 
 type FormState = {
   alertas_confirmados: string[];
@@ -268,10 +269,11 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
   const { data: sourceQuote, isFetched: sourceQuoteFetched } = useQuery({ queryKey: ["orcamento", draft?.orcamentoId], queryFn: () => fetchOrcamento(draft?.orcamentoId ?? ""), enabled: Boolean(draft?.orcamentoId) });
   const draftReady = apontamento ? partsFetched && partsInitialized : draft?.orcamentoId ? sourceQuoteFetched && partsInitialized : true;
   const draftState = useMemo(() => ({ form, pecasSelecionadas }), [form, pecasSelecionadas]);
-  const { clearDraft, isDirty } = useFormDraft({ key: `apontamento:${apontamento?.id ?? draft?.agendaId ?? draft?.orcamentoId ?? "novo"}`, value: draftState, restore: (saved) => {
+  const { clearDraft, isDirty } = useFormDraft({ key: `apontamento:${apontamento?.id ?? draft?.agendaId ?? draft?.orcamentoId ?? (draft?.data ? `novo:${draft.data}` : "novo")}`, value: draftState, restore: (saved) => {
     // Existing records always retain the database choice, even with an older draft.
     if (!apontamento) escolhaManual.current = saved.form.usar_valores_cliente;
-    setForm({ ...initialState(apontamento, draft), ...saved.form, usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, false, saved.form.usar_valores_cliente) });
+    // An old draft must never move a saved entry to another day.
+    setForm({ ...initialState(apontamento, draft), ...saved.form, ...(apontamento ? { data: apontamento.data } : {}), usar_valores_cliente: escolhaValoresCliente(apontamento ? apontamento.usar_valores_cliente ?? false : undefined, false, saved.form.usar_valores_cliente) });
     setPecasSelecionadas(saved.pecasSelecionadas);
   }, enabled: draftReady });
   useUnsavedChanges(isDirty);
@@ -476,24 +478,35 @@ export function ApontamentoForm({ apontamento, draft, retorno, step = 1, onStepC
   const usd = usdDoApontamento(payload);
   const valorDoDia = financeiro.totalGeral + totalPecas;
   const diasComApontamento = new Set(apontamentos.map((item) => item.data));
+  const doDia = apontamentos.filter((item) => item.data === form.data);
+  // Editing: a day opens its own entry. Only "mudar a data" moves the open one.
+  const irParaDia = (dia: string) => {
+    if (!apontamento) { set("data", dia); return; }
+    const outro = outroDoDia(apontamentos, dia, apontamento.id);
+    if (outro) void navigate({ to: "/apontamento/$id", params: { id: outro.id }, search: retorno ? { retorno } : {} });
+    else if (dia !== apontamento.data) void navigate({ to: "/novo", search: { data: dia, cliente: undefined, servico: undefined, agenda: undefined, orcamento: undefined } });
+  };
   const footerClass = "rodape-formulario sticky bottom-0 z-30 -mx-4 space-y-2 border-t border-border bg-card px-4 pt-3";
 
   return (
     <div className="space-y-5">
       {step === 1 ? <div className="-mx-4 -mt-[1.1rem] bg-header px-4 pb-4 text-header-foreground">
         <label className="press relative inline-flex min-h-11 items-center gap-2 text-sm font-semibold">
-          <Calendar className="h-4 w-4 text-header-muted" />{dataChipLabel(form.data)}<span className="font-normal text-header-muted">· escolher outra data</span>
+          <Calendar className="h-4 w-4 text-header-muted" />{dataChipLabel(form.data)}<span className="font-normal text-header-muted">· {apontamento ? "mudar a data deste" : "escolher outra data"}</span>
           <input aria-label="Data" type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
         </label>
         <div className="mt-1 grid grid-cols-7 gap-1.5" role="group" aria-label="Dias da semana">
           {semanaDe(form.data).map((dia) => {
             const data = new Date(`${dia}T12:00:00`);
             const escolhido = dia === form.data;
-            return <button key={dia} type="button" aria-pressed={escolhido} aria-label={`${data.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}${diasComApontamento.has(dia) ? ", já tem apontamento" : ""}`} onClick={() => set("data", dia)} className={`flex min-h-[3.4rem] flex-col items-center justify-center rounded-xl ${escolhido ? "bg-header-foreground text-header" : "bg-header-foreground/15"}`}>
+            return <button key={dia} type="button" aria-pressed={escolhido} aria-label={`${data.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}${diasComApontamento.has(dia) ? ", já tem apontamento" : ""}`} onClick={() => irParaDia(dia)} className={`flex min-h-[3.4rem] flex-col items-center justify-center rounded-xl ${escolhido ? "bg-header-foreground text-header" : "bg-header-foreground/15"}`}>
               <span className="text-xs">{data.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}</span><span className="font-display text-lg font-bold leading-tight">{data.getDate()}</span><span className={`mt-0.5 size-1 rounded-full ${diasComApontamento.has(dia) ? (escolhido ? "bg-success" : "bg-header-ok") : "bg-transparent"}`} />
             </button>;
           })}
         </div>
+        {!apontamento && doDia[0] ? <button type="button" className="press mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl bg-header-foreground/15 px-3 text-left text-sm" onClick={() => void navigate({ to: "/apontamento/$id", params: { id: doDia[0]!.id }, search: {} })}><span className="min-w-0 flex-1 truncate">Este dia já tem: {nomeCurto(doDia[0].clientes?.nome ?? "apontamento")}</span><span className="font-semibold">Abrir</span><ChevronRight className="h-4 w-4" /></button> : null}
+        {apontamento && form.data === apontamento.data && doDia.length > 1 ? <p className="mt-2 text-xs text-header-muted">{doDia.length} apontamentos neste dia. Toque no dia de novo para ver o próximo.</p> : null}
+        {apontamento && form.data !== apontamento.data ? <p role="status" className="mt-2 text-xs font-semibold">Ao salvar, este apontamento passa de {dataChipLabel(apontamento.data)} para {dataChipLabel(form.data)}.</p> : null}
       </div> : null}
       {step === 1 ? <ResumoDoDia horarios={payload} trabalho={totais.trabalho} viagem={totais.viagem} valor={valorDoDia} usd={usd} /> : null}
 
