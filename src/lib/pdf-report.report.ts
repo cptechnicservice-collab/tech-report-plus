@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { obterArquivoDataUrl } from "./arquivos";
 import { formatDateBR, formatMinutes, somarTotais, type ApontamentoComCliente, type Cliente } from "@/lib/apontamentos";
-import { arredondarCentavos, calcularValoresPeriodo, formatCotacaoUsd, formatCurrency, formatUsd, linhasRefeicoes, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { arredondarCentavos, calcularTotalGeral, calcularValoresPeriodo, formatCotacaoUsd, formatCurrency, formatUsd, linhasRefeicoes, valorVigente, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import { resumirDiariasUsd } from "@/lib/diarias-resumo";
 import type { DespesaRelatorio, RelatorioSalvo } from "@/lib/relatorios";
 import { COR, criarFolha, PAGINA } from "./pdf-kit";
@@ -23,7 +23,7 @@ const direita = { halign: "right" as const };
 
 type DadosPdf = {
   cliente: Cliente; apontamentos: ApontamentoComCliente[]; valores: ValorVigencia[]; pecas: ReportPartItem[]; inicio: string; fim: string;
-  financeiroSalvo?: TotaisFinanceiros | undefined; observacao: string; despesas: DespesaRelatorio[]; numeroRelatorio?: string | undefined; desconto: number;
+  financeiroSalvo?: TotaisFinanceiros | undefined; observacao: string; despesas: DespesaRelatorio[]; totalDespesasSalvo?: number | undefined; numeroRelatorio?: string | undefined; desconto: number;
   conversaoDolar: { cotacaoUsd: number | null; cotacaoData: string | null }; aviso: string;
 };
 
@@ -39,10 +39,10 @@ async function montarRelatorio(dados: DadosPdf, opcoes: OpcoesRelatorio) {
   const financeiro = dados.financeiroSalvo ?? calcularValoresPeriodo(apontamentos, valores, conversaoDolar);
   const arredondar = financeiro.valoresEmCentavos ? arredondarCentavos : (v: number) => v;
   const totalPecas = arredondar(pecas.reduce((total, peca) => total + peca.preco * peca.quantidade, 0));
-  const totalDespesas = arredondar(despesas.reduce((total, despesa) => total + despesa.valor, 0));
-  const subtotal = arredondar(financeiro.totalGeral + totalPecas + totalDespesas);
-  const desconto = Math.min(Math.max(0, dados.desconto), subtotal);
-  const totalGeral = arredondar(subtotal - desconto);
+  const totalDespesas = arredondar(dados.totalDespesasSalvo ?? despesas.reduce((total, despesa) => total + despesa.valor, 0));
+  const { descontoAplicado: desconto, total: totalGeral } = calcularTotalGeral({
+    servicos: financeiro.totalGeral, pecas: totalPecas, despesas: totalDespesas, desconto: dados.desconto, valoresEmCentavos: financeiro.valoresEmCentavos === true,
+  });
 
   const soPecas = apontamentos.length === 0 && pecas.length > 0 && financeiro.totalGeral === 0;
   const clienteFinal = apontamentos[0]?.cliente_final?.trim() || null;
@@ -231,7 +231,7 @@ const nomeArquivo = ({ cliente, inicio, fim }: Pick<DadosPdf, "cliente" | "inici
 export async function relatorioParaArquivo(item: RelatorioSalvo): Promise<File> {
   const dados: DadosPdf = {
     cliente: item.cliente_snapshot, apontamentos: item.apontamentos_snapshot, valores: item.valores_snapshot, pecas: item.pecas_snapshot, inicio: item.inicio, fim: item.fim,
-    financeiroSalvo: item.financeiro_snapshot, observacao: item.observacao_relatorio, despesas: item.despesas_snapshot, numeroRelatorio: item.numero_relatorio, desconto: item.desconto,
+    financeiroSalvo: item.financeiro_snapshot, observacao: item.observacao_relatorio, despesas: item.despesas_snapshot, totalDespesasSalvo: item.total_despesas, numeroRelatorio: item.numero_relatorio, desconto: item.desconto,
     conversaoDolar: { cotacaoUsd: item.cotacao_usd ?? null, cotacaoData: item.cotacao_data ?? null }, aviso: "",
   };
   const { doc, blob } = await montarRelatorio(dados, lerOpcoes(item.cliente_snapshot.id));
@@ -241,9 +241,9 @@ export async function relatorioParaArquivo(item: RelatorioSalvo): Promise<File> 
 export async function generateClientReport(
   cliente: Cliente, apontamentos: ApontamentoComCliente[], valores: ValorVigencia[], pecas: ReportPartItem[], inicio: string, fim: string,
   financeiroSalvo?: TotaisFinanceiros, observacaoRelatorio = "", despesasRelatorio: DespesaRelatorio[] = [], numeroRelatorio?: string, desconto = 0,
-  conversaoDolar: DadosPdf["conversaoDolar"] = { cotacaoUsd: null, cotacaoData: null }, avisoCabecalho = "", aoEnviar?: (arquivo: File) => void,
+  conversaoDolar: DadosPdf["conversaoDolar"] = { cotacaoUsd: null, cotacaoData: null }, avisoCabecalho = "", aoEnviar?: (arquivo: File) => void, totalDespesasSalvo?: number,
 ) {
-  const dados: DadosPdf = { cliente, apontamentos, valores, pecas, inicio, fim, financeiroSalvo, observacao: observacaoRelatorio, despesas: despesasRelatorio, numeroRelatorio, desconto, conversaoDolar, aviso: avisoCabecalho };
+  const dados: DadosPdf = { cliente, apontamentos, valores, pecas, inicio, fim, financeiroSalvo, observacao: observacaoRelatorio, despesas: despesasRelatorio, totalDespesasSalvo, numeroRelatorio, desconto, conversaoDolar, aviso: avisoCabecalho };
   const opcoes = lerOpcoes(cliente.id);
   const nome = nomeArquivo(dados);
   const titulo = `Relatório CP TECHNIC, ${cliente.nome}`;

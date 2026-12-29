@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { normalizeSearchText, type Cliente } from "@/lib/apontamentos";
-import type { TotaisFinanceiros } from "@/lib/financeiro";
+import { calcularTotalGeral, type TotaisFinanceiros } from "@/lib/financeiro";
 import type { RelatorioSalvo } from "@/lib/relatorios";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import { cacheCompleteRecord, lerCopiaAntiga, measureList, mergeListCache } from "@/lib/list-cache";
@@ -103,7 +103,7 @@ export function corrigirFinanceiroDoOrcamento(relatorio: RelatorioSalvo, itens: 
     ...relatorio,
     financeiro_snapshot: financeiro,
     total_servicos: financeiro.totalGeral,
-    total_geral: Math.max(0, financeiro.totalGeral + relatorio.total_pecas + relatorio.total_despesas - relatorio.desconto),
+    total_geral: calcularTotalGeral({ servicos: financeiro.totalGeral, pecas: relatorio.total_pecas, despesas: relatorio.total_despesas, desconto: relatorio.desconto, valoresEmCentavos: financeiro.valoresEmCentavos === true }).total,
   };
 }
 

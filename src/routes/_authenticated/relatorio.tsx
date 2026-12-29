@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { calcularTotais, fetchApontamentos, fetchClientes, fetchValores, formatDateBR, formatMinutes, normalizeTime, somarTotais, todayISO, type ApontamentoComCliente } from "@/lib/apontamentos";
 import { apontamentoAlterado } from "@/lib/apontamento-alterado";
-import { arredondarCentavos, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temValorUsd, textoDespesasUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
+import { arredondarCentavos, calcularTotalGeral, calcularValoresPeriodo, cotacaoDiariasUsdValida, formatCotacaoUsd, formatCurrency, formatDecimalHours, formatUsd, temValorUsd, textoDespesasUsd, textoDiariaComValor, type OpcoesTabela } from "@/lib/financeiro";
 import { resumirDiariasUsd } from "@/lib/diarias-resumo";
 import { confirmarCopiaAntiga } from "@/lib/list-cache";
 import { generateClientReport } from "@/lib/pdf-report";
@@ -272,7 +272,9 @@ function Relatorio() {
   const totalDespesasSalvas = relatorioEmEdicao?.total_despesas ?? 0;
   const descontoSalvo = relatorioEmEdicao?.desconto ?? 0;
   const totalRelatorio = relatorioEmEdicao && financeiros === relatorioEmEdicao.financeiro_snapshot && totalPecas === arredondarCentavos(relatorioEmEdicao.total_pecas)
-    ? relatorioEmEdicao.total_geral : arredondarCentavos(Math.max(0, financeiros.totalGeral + totalPecas + arredondarCentavos(totalDespesasSalvas) - descontoSalvo));
+    ? relatorioEmEdicao.total_geral : calcularTotalGeral({
+      servicos: financeiros.totalGeral, pecas: totalPecas, despesas: arredondarCentavos(totalDespesasSalvas), desconto: descontoSalvo, valoresEmCentavos: true,
+    }).total;
   const diariasUsd = financeiros.diariasUsd ?? [];
   const despesasUsd = financeiros.despesasUsd ?? [];
   const resumoDiarias = resumirDiariasUsd(diariasUsd, despesasUsd);
@@ -444,6 +446,9 @@ function Relatorio() {
         relatorioEmEdicao?.numero_relatorio ?? numeroRelatorio(draftReportId.current),
         descontoSalvo,
         { cotacaoUsd: cotacaoUsdNumero, cotacaoData },
+        "",
+        undefined,
+        totalDespesasSalvas,
       );
     } catch (error) {
       toast.error(error instanceof Error ? `Não foi possível gerar o PDF: ${error.message}` : "Não foi possível gerar o PDF");

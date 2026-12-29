@@ -66,6 +66,22 @@ export function arredondarCentavos(v: number): number {
 
 export const centavos = (v: number) => Math.round(arredondarCentavos(v) * 100);
 
+export type FontesTotalGeral = {
+  servicos: number;
+  pecas: number;
+  despesas: number;
+  desconto: number;
+  valoresEmCentavos?: boolean;
+};
+
+/** Uma única composição do Total geral; snapshots antigos podem manter a precisão original. */
+export function calcularTotalGeral({ servicos, pecas, despesas, desconto, valoresEmCentavos }: FontesTotalGeral) {
+  const arredondar = valoresEmCentavos ? arredondarCentavos : (valor: number) => valor;
+  const subtotal = arredondar(servicos + pecas + despesas);
+  const descontoAplicado = Math.min(Math.max(0, desconto), subtotal);
+  return { subtotal, descontoAplicado, total: arredondar(Math.max(0, subtotal - descontoAplicado)) };
+}
+
 export const formatCurrency = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 

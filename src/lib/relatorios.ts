@@ -1,7 +1,7 @@
 export { alertaApontamentosRelatorio } from "./relatorio-alertas";
 import { supabase } from "@/integrations/supabase/client";
 import type { ApontamentoComCliente, Cliente } from "@/lib/apontamentos";
-import { arredondarCentavos, centavos, calcularValoresPeriodo, formatCurrency, temValorUsd, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
+import { arredondarCentavos, centavos, calcularTotalGeral, calcularValoresPeriodo, formatCurrency, temValorUsd, type OpcoesTabela, type TotaisFinanceiros, type ValorVigencia } from "@/lib/financeiro";
 import type { ApontamentoPeca } from "@/lib/apontamento-pecas";
 import { offlineCacheKeys, readCached, writeCached } from "@/lib/offline";
 import type { ReportPartItem } from "@/lib/pdf-report";
@@ -164,11 +164,12 @@ export function reconstruirRelatorio(
     }
   }
   const totalPecas = arredondarCentavos(pecas.reduce((sum, item) => sum + item.preco * item.quantidade, 0));
-  const total = arredondarCentavos(Math.max(0, financeiro.totalGeral + totalPecas + arredondarCentavos(relatorio.total_despesas) - relatorio.desconto));
+  const totalDespesas = arredondarCentavos(relatorio.total_despesas);
+  const total = calcularTotalGeral({ servicos: financeiro.totalGeral, pecas: totalPecas, despesas: totalDespesas, desconto: relatorio.desconto, valoresEmCentavos: true }).total;
   return structuredClone({ ...relatorio, inicio, fim, apontamentos_snapshot: itens,
     financeiro_snapshot: financeiro, valores_snapshot: tarifas, pecas_snapshot: pecas,
     cotacao_usd: cotacaoUsd, cotacao_data: cotacaoData,
-    total_servicos: financeiro.totalGeral, total_pecas: totalPecas, total_despesas: arredondarCentavos(relatorio.total_despesas), total_geral: total,
+    total_servicos: financeiro.totalGeral, total_pecas: totalPecas, total_despesas: totalDespesas, total_geral: total,
     pagamento_status: statusPagamento(total, relatorio.valor_recebido) });
 }
 

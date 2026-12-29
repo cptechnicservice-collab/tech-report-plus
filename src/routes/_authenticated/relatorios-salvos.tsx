@@ -22,7 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { fetchApontamentos, formatDateBR, normalizeSearchText } from "@/lib/apontamentos";
-import { arredondarCentavos, centavos, formatCurrency } from "@/lib/financeiro";
+import { arredondarCentavos, calcularTotalGeral, centavos, formatCurrency } from "@/lib/financeiro";
 import { isDecimalBRInput, parseDecimalBR } from "@/lib/decimal-br";
 import { salvarArquivo } from "@/lib/arquivos";
 import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/components/ParcelamentoEditor";
@@ -302,6 +302,7 @@ function RelatoriosSalvos() {
             else guardarPdfEnviado(pdf, item).then(() => toast.success("Cópia original guardada")).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Não foi possível guardar o PDF"));
           } } });
         },
+        item.total_despesas,
       );
     } catch (error) {
       toast.error(error instanceof Error ? `Não foi possível gerar o PDF: ${error.message}` : "Não foi possível gerar o PDF");
@@ -470,11 +471,12 @@ function RelatoriosSalvos() {
         throw new Error("Preencha a descrição e um valor maior que zero em cada despesa.");
       }
       const totalDespesas = arredondarCentavos(despesasValidas.reduce((total, despesa) => total + despesa.valor, 0));
-      const subtotal = relatorioObservacao.total_servicos + relatorioObservacao.total_pecas + totalDespesas;
       const descontoNumerico = parseDecimalBR(desconto) ?? 0;
       if (!Number.isFinite(descontoNumerico) || descontoNumerico < 0) throw new Error("Informe um desconto válido.");
+      const { subtotal, total: totalGeral } = calcularTotalGeral({
+        servicos: relatorioObservacao.total_servicos, pecas: relatorioObservacao.total_pecas, despesas: totalDespesas, desconto: descontoNumerico, valoresEmCentavos: true,
+      });
       if (descontoNumerico > subtotal) throw new Error("O desconto não pode ser maior que o total do relatório.");
-      const totalGeral = arredondarCentavos(subtotal - descontoNumerico);
       const parcelas = parcelamento.parcelar ? parcelasDoEstado(parcelamento) : [];
       if (parcelamento.parcelar) {
         if (parcelas.length < 2) throw new Error("Escolha a data do 1º vencimento para gerar as parcelas.");
