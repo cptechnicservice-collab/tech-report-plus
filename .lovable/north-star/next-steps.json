@@ -29,20 +29,14 @@
       "id": "match-installments-to-new-total",
       "lane": "polish",
       "title": "Avisar quando as parcelas não fecham com o novo total",
-      "status": "open",
-      "problem": "Parcelas podem cobrar menos que o novo total do relatório",
-      "cause": "Ao mudar horas, peças ou câmbio de um relatório parcelado, A receber muda mas as parcelas não, e o técnico pode cobrar menos do que o devido.",
+      "status": "done",
       "kind": "change",
       "source": "dreaming",
       "target": {
         "metric": "Relatórios de serviço marcados como pagos a cada mês",
         "window_days": 30
       },
-      "cta": "Conferir parcelas no total",
-      "change": "Mostrar um aviso ao gravar o relatório e permitir ajustar só as parcelas ainda não pagas.",
-      "message": "Quero um aviso quando o novo total de um relatório parcelado não fechar com as parcelas, com opção de ajustar só as não pagas, porque hoje A receber e a Previsão de recebimentos podem divergir. Passo match-installments-to-new-total de .lovable/north-star/next-steps.json.",
-      "journey_step": "Relatórios salvos",
-      "context": "Achado de código frágil FBD3AIUL4PZGZNFS. Arquivos: src/lib/parcelas.ts, src/routes/_authenticated/previsao-recebimentos.tsx, src/routes/_authenticated/relatorio.tsx, src/routes/_authenticated/relatorios-salvos.tsx. Correção: levar a checagem de saldo das parcelas para parcelas.ts e usá-la nos dois editores, com um jeito de resolver a diferença sem mexer em parcelas pagas. Hoje só o editor de despesas e desconto em Relatórios salvos confere a soma; o editor de apontamentos em Relatório mantém o cronograma antigo. Mudança grande: combinar com o dono."
+      "date": "2026-12-29"
     },
     {
       "id": "refresh-history-report-badges",

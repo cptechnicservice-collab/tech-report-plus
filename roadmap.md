@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Estrela-guia — parcelas no total
-- [ ] Avisar quando as parcelas não fecham com o novo total e permitir ajustar somente as não pagas, preservando pagas, recebimentos e funcionamento offline.
+- [x] Avisar quando as parcelas não fecham com o novo total e permitir ajustar somente as não pagas, preservando pagas, recebimentos e funcionamento offline.
 
 ## Etapa 1 — correções financeiras e alertas
 - [x] A: centavos, categorias e conversão USD com pagamentos consistentes.
