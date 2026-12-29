@@ -16,20 +16,14 @@
       "id": "one-grand-total-everywhere",
       "lane": "polish",
       "title": "Usar o mesmo Total geral no Relatório, nos salvos e no PDF",
-      "status": "open",
-      "problem": "O cliente pode receber um PDF com valor diferente do relatório",
-      "cause": "O Total geral é calculado em vários lugares; ao salvar despesas ou atualizar apontamentos, o PDF pode mostrar outro valor e a cobrança sai errada.",
+      "status": "done",
+      "date": "2026-12-29",
       "kind": "change",
       "source": "dreaming",
       "target": {
         "metric": "Relatórios de serviço marcados como pagos a cada mês",
         "window_days": 30
-      },
-      "cta": "Unificar o Total geral",
-      "change": "Fazer Relatório, Relatórios salvos e PDF usarem a mesma conta de subtotal, desconto e total final.",
-      "message": "Quero que o Total geral seja sempre o mesmo no Relatório, em Relatórios salvos e no PDF, porque hoje ele é calculado em lugares diferentes e pode divergir. Passo one-grand-total-everywhere de .lovable/north-star/next-steps.json.",
-      "journey_step": "Relatórios salvos",
-      "context": "Achado de código frágil 6VXVJCELWQTWSYD6. Arquivos: src/lib/orcamentos.ts, src/lib/pdf-report.report.ts, src/lib/relatorios.ts, src/routes/_authenticated/relatorio.tsx, src/routes/_authenticated/relatorios-salvos.tsx. Correção: uma única conta do total geral em financeiro.ts que recebe os valores de origem e devolve subtotal, desconto aplicado e total final. Mudança grande: combinar o plano com o dono antes. Preservar layout, textos, PDFs e funcionamento offline (memória: Preservação nas correções)."
+      }
     },
     {
       "id": "match-installments-to-new-total",

@@ -30,7 +30,7 @@ export function VersoesRelatorioSheet({ relatorio, onClose }: { relatorio: Relat
       const nota = `VERSÃO ANTERIOR: conteúdo válido até ${quando(versao.guardadaEm)}, depois substituído. Não é o documento atual.`;
       await generateClientReport(item.cliente_snapshot, item.apontamentos_snapshot, item.valores_snapshot, item.pecas_snapshot, item.inicio, item.fim, item.financeiro_snapshot,
         [nota, item.observacao_relatorio].filter(Boolean).join("\n"), item.despesas_snapshot, `${item.numero_relatorio} (VERSÃO ANTERIOR)`, item.desconto,
-        { cotacaoUsd: item.cotacao_usd ?? null, cotacaoData: item.cotacao_data ?? null }, undefined, item.total_despesas);
+        { cotacaoUsd: item.cotacao_usd ?? null, cotacaoData: item.cotacao_data ?? null }, "", undefined, item.total_despesas);
     },
     onError: (error) => toast.error(`Não foi possível gerar o PDF: ${mensagem(error)}`),
   });
