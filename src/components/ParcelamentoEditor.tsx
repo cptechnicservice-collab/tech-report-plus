@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatCurrency } from "@/lib/financeiro";
-import { gerarParcelas, type Parcela } from "@/lib/parcelas";
+import { ajustarParcelasNaoPagas, conferirParcelas, gerarParcelas, type Parcela } from "@/lib/parcelas";
 
 export type ParcelaEditavel = Omit<Parcela, "valor"> & { valor: string };
 
@@ -23,22 +23,29 @@ export const parcelasDoEstado = (state: ParcelamentoState): Parcela[] =>
 
 export function regenerar(state: ParcelamentoState, total: number): ParcelamentoState {
   if (!state.primeiro) return state;
-  const novas = gerarParcelas(total, state.quantidade, state.primeiro).map((p, index) => {
+  const ultimaPaga = state.parcelas.reduce((maior, parcela, index) => parcela.pago_em ? Math.max(maior, index + 1) : maior, 0);
+  const quantidade = Math.max(state.quantidade, ultimaPaga);
+  const geradas = gerarParcelas(total, quantidade, state.primeiro).map((parcela, index) => {
     const anterior = state.parcelas[index];
+    const paga = anterior?.pago_em ? anterior : null;
     return {
-      ...p,
-      id: anterior?.id ?? p.id,
+      ...parcela,
+      id: anterior?.id ?? parcela.id,
       pago_em: anterior?.pago_em ?? null,
       forma_pagamento: anterior?.forma_pagamento ?? null,
-      valor: p.valor.toFixed(2).replace(".", ","),
+      valor: paga ? toNumber(paga.valor) : parcela.valor,
+      vencimento: paga?.vencimento ?? parcela.vencimento,
     };
   });
-  return { ...state, parcelas: novas };
+  const ajustadas = ajustarParcelasNaoPagas(geradas, total);
+  return { ...state, quantidade, parcelas: ajustadas.map((parcela) => ({ ...parcela, valor: parcela.valor.toFixed(2).replace(".", ",") })) };
 }
 
 export function ParcelamentoEditor({ total, value, onChange }: { total: number; value: ParcelamentoState; onChange: (next: ParcelamentoState) => void }) {
-  const soma = Math.round(value.parcelas.reduce((t, p) => t + toNumber(p.valor), 0) * 100) / 100;
-  const diferenca = Math.round((total - soma) * 100) / 100;
+  const conferencia = conferirParcelas(total, parcelasDoEstado(value));
+  const soma = conferencia.soma;
+  const diferenca = conferencia.diferenca;
+  const temNaoPagas = value.parcelas.some((parcela) => !parcela.pago_em);
 
   return (
     <div className="space-y-3">
@@ -67,7 +74,7 @@ export function ParcelamentoEditor({ total, value, onChange }: { total: number; 
               {diferenca !== 0 ? (
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-destructive/10 px-2 py-2 text-xs font-medium text-destructive">
                   <span>A soma difere do total ({formatCurrency(total)}) em {formatCurrency(Math.abs(diferenca))}.</span>
-                  <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 rounded-lg" onClick={() => onChange(regenerar(value, total))}><RefreshCw className="mr-1 h-3.5 w-3.5" />Recalcular</Button>
+                  <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 rounded-lg" disabled={!temNaoPagas} onClick={() => onChange(regenerar(value, total))}><RefreshCw className="mr-1 h-3.5 w-3.5" />Ajustar não pagas</Button>
                 </div>
               ) : null}
             </div>

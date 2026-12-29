@@ -26,7 +26,7 @@ import { arredondarCentavos, calcularTotalGeral, centavos, formatCurrency } from
 import { isDecimalBRInput, parseDecimalBR } from "@/lib/decimal-br";
 import { salvarArquivo } from "@/lib/arquivos";
 import { ParcelamentoEditor, parcelasDoEstado, type ParcelamentoState } from "@/components/ParcelamentoEditor";
-import { localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, somaParcelas, vencimentoInfo } from "@/lib/parcelas";
+import { conferirParcelas, localTodayISO, recebimentosDoRelatorio, relatorioComParcelas, vencimentoInfo } from "@/lib/parcelas";
 import { deleteRelatorioOffline, saveRelatorioOffline } from "@/lib/offline";
 import { guardarPdfEnviado } from "@/lib/pdf-enviados";
 import { confirmarCopiaAntiga } from "@/lib/list-cache";
@@ -481,7 +481,8 @@ function RelatoriosSalvos() {
       if (parcelamento.parcelar) {
         if (parcelas.length < 2) throw new Error("Escolha a data do 1º vencimento para gerar as parcelas.");
         if (parcelas.some((p) => !p.vencimento || p.valor <= 0)) throw new Error("Cada parcela precisa de data e valor maior que zero.");
-        if (centavos(somaParcelas(parcelas)) !== centavos(totalGeral)) throw new Error(`A soma das parcelas (${formatCurrency(somaParcelas(parcelas))}) não fecha com o total (${formatCurrency(totalGeral)}).`);
+        const conferencia = conferirParcelas(totalGeral, parcelas);
+        if (!conferencia.fecha) throw new Error(`A soma das parcelas (${formatCurrency(conferencia.soma)}) não fecha com o total (${formatCurrency(totalGeral)}). Ajuste somente as parcelas não pagas.`);
       }
       const base = { ...relatorioObservacao, total_geral: totalGeral, data_pagamento_prevista: parcelamento.parcelar ? null : (parcelamento.dataPrevista || null) };
       if (parcelamento.parcelar || relatorioObservacao.parcelas.length > 0) Object.assign(base, relatorioComParcelas(base, parcelas));

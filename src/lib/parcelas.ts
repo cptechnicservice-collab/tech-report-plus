@@ -46,6 +46,43 @@ export function gerarParcelas(total: number, quantidade: number, primeiroVencime
 
 export const somaParcelas = (parcelas: Parcela[]) => parcelas.reduce((t, p) => t + centavos(p.valor), 0) / 100;
 
+export type ConferenciaParcelas = {
+  soma: number;
+  diferenca: number;
+  fecha: boolean;
+};
+
+/** Confere o cronograma com centavos inteiros, sem alterar as parcelas. */
+export function conferirParcelas(total: number, parcelas: Parcela[]): ConferenciaParcelas {
+  const totalCentavos = centavos(total);
+  const somaCentavos = parcelas.reduce((soma, parcela) => soma + centavos(parcela.valor), 0);
+  return {
+    soma: somaCentavos / 100,
+    diferenca: (totalCentavos - somaCentavos) / 100,
+    fecha: totalCentavos === somaCentavos,
+  };
+}
+
+/** Ajusta apenas parcelas não pagas; se não houver valor suficiente, mantém o cronograma. */
+export function ajustarParcelasNaoPagas(parcelas: Parcela[], total: number): Parcela[] {
+  const copia = parcelas.map((parcela) => ({ ...parcela }));
+  const abertas = copia.filter((parcela) => !parcela.pago_em);
+  if (!Number.isFinite(total) || abertas.length === 0) return copia;
+  const pagas = copia.filter((parcela) => parcela.pago_em);
+  const restante = centavos(total) - centavos(somaParcelas(pagas));
+  if (restante < abertas.length) return copia;
+  const base = Math.floor(restante / abertas.length);
+  let distribuido = 0;
+  let abertasRestantes = abertas.length;
+  return copia.map((parcela) => {
+    if (parcela.pago_em) return parcela;
+    abertasRestantes -= 1;
+    const valor = abertasRestantes === 0 ? restante - distribuido : base;
+    distribuido += valor;
+    return { ...parcela, valor: valor / 100 };
+  });
+}
+
 function diasEntre(a: string, b: string) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 }

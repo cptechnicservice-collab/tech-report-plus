@@ -19,6 +19,7 @@ import type { ReportPartItem } from "@/lib/pdf-report";
 import { fetchPecas } from "@/lib/pecas";
 import { saveRelatorioOffline } from "@/lib/offline";
 import { apontamentosEmRelatorios, apontamentosSelecionados, fetchRelatorioSalvo, fetchRelatoriosComApontamentos, numeroRelatorio, periodoDosApontamentos, reconstruirRelatorio, statusPagamento, type RelatorioSalvo } from "@/lib/relatorios";
+import { ajustarParcelasNaoPagas, conferirParcelas, relatorioComParcelas, type Parcela } from "@/lib/parcelas";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { fetchApontamentoPecas } from "@/lib/apontamento-pecas";
 import { FloatingInput, FloatingSelect } from "@/components/FloatingField";
@@ -149,6 +150,7 @@ function Relatorio() {
   const [incluirPecas, setIncluirPecas] = useState(false);
   const [atualizando, setAtualizando] = useState(false);
   const [avisoRecebido, setAvisoRecebido] = useState(false);
+  const [avisoParcelas, setAvisoParcelas] = useState(false);
   const [pecasSelecionadas, setPecasSelecionadas] = useState<Array<Omit<ReportPartItem, "quantidade"> & { quantidade: number | "" }>>([]);
   const initializedReportId = useRef<string | null>(null);
   const draftReportId = useRef(crypto.randomUUID());
@@ -275,6 +277,9 @@ function Relatorio() {
     ? relatorioEmEdicao.total_geral : calcularTotalGeral({
       servicos: financeiros.totalGeral, pecas: totalPecas, despesas: arredondarCentavos(totalDespesasSalvas), desconto: descontoSalvo, valoresEmCentavos: true,
     }).total;
+  const conferenciaParcelas = relatorioEmEdicao && relatorioEmEdicao.parcelas.length > 0
+    ? conferirParcelas(totalRelatorio, relatorioEmEdicao.parcelas)
+    : null;
   const diariasUsd = financeiros.diariasUsd ?? [];
   const despesasUsd = financeiros.despesasUsd ?? [];
   const resumoDiarias = resumirDiariasUsd(diariasUsd, despesasUsd);
@@ -368,7 +373,7 @@ function Relatorio() {
   }).filter((entry) => entry.items.length > 0), [apontamentoPecas, clientes, filtrados, valoresDisponiveis, tabelaEfetiva, cotacaoUsdNumero, cotacaoData]);
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (parcelasAlternativas?: Parcela[]) => {
       if (search.relatorio && !relatorioEmEdicao) throw new Error("O relatório ainda está carregando. Tente de novo em instantes.");
       const cliente = relatorioEmEdicao?.cliente_snapshot ?? clientes.find((item) => item.id === clienteId);
       if (!cliente || clienteId === "all" || !inicio || !fim || invalidPeriod || (filtrados.length === 0 && !relatorioEmEdicao)) throw new Error("Selecione um cliente com apontamentos no período.");
@@ -402,7 +407,10 @@ function Relatorio() {
         data_recebimento: relatorioEmEdicao?.data_recebimento ?? null,
         forma_pagamento: relatorioEmEdicao?.forma_pagamento ?? null,
       };
-      return saveRelatorioOffline(relatorioEmEdicao ? { ...report, created_at: relatorioEmEdicao.created_at } : report);
+      const comParcelas = parcelasAlternativas && relatorioEmEdicao
+        ? relatorioComParcelas({ ...relatorioEmEdicao, ...report, parcelas: parcelasAlternativas }, parcelasAlternativas)
+        : report;
+      return saveRelatorioOffline(relatorioEmEdicao ? { ...comParcelas, created_at: relatorioEmEdicao.created_at } : comParcelas);
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["relatorios-salvos"] });
@@ -490,7 +498,29 @@ function Relatorio() {
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={avisoRecebido} onOpenChange={setAvisoRecebido}>
-        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Recebimento acima do total</AlertDialogTitle><AlertDialogDescription>Já foram recebidos {formatCurrency(relatorioEmEdicao?.valor_recebido ?? 0)}, acima do novo total de {formatCurrency(totalRelatorio)}. O recebimento será mantido.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => save.mutate()}>Gravar mesmo assim</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Recebimento acima do total</AlertDialogTitle><AlertDialogDescription>Já foram recebidos {formatCurrency(relatorioEmEdicao?.valor_recebido ?? 0)}, acima do novo total de {formatCurrency(totalRelatorio)}. O recebimento será mantido.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => save.mutate(undefined)}>Gravar mesmo assim</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={avisoParcelas} onOpenChange={setAvisoParcelas}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Parcelas não fecham com o total</AlertDialogTitle>
+            <AlertDialogDescription>O novo total é {formatCurrency(totalRelatorio)}, mas as parcelas somam {formatCurrency(conferenciaParcelas?.soma ?? 0)}. Ajuste somente as parcelas não pagas ou mantenha o cronograma atual.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction className="bg-secondary text-secondary-foreground hover:bg-secondary/80" onClick={() => { setAvisoParcelas(false); save.mutate(undefined); }}>Manter parcelas</AlertDialogAction>
+            <AlertDialogAction onClick={() => {
+              if (!relatorioEmEdicao) return;
+              const ajustadas = ajustarParcelasNaoPagas(relatorioEmEdicao.parcelas, totalRelatorio);
+              if (!conferirParcelas(totalRelatorio, ajustadas).fecha) {
+                toast.error("Não é possível ajustar sem alterar parcelas pagas. Revise os valores manualmente.");
+                return;
+              }
+              setAvisoParcelas(false);
+              save.mutate(ajustadas);
+            }}>Ajustar não pagas</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
       </AlertDialog>
       {clienteId ? <RecebimentosAvulsosSection clienteId={clienteId === "all" ? undefined : clienteId} inicio={inicio} fim={fim} editable={false} /> : null}
       <Section title="Dados do relatório">
@@ -676,8 +706,9 @@ function Relatorio() {
       </Section>
       <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" className="h-14 rounded-xl text-base font-semibold" disabled={!clienteId || clienteId === "all" || !inicio || !fim || invalidPeriod || (filtrados.length === 0 && !relatorioEmEdicao) || !pecasValidas || !cotacaoValida || save.isPending} onClick={() => {
-          if ((relatorioEmEdicao?.valor_recebido ?? 0) > totalRelatorio) setAvisoRecebido(true);
-          else save.mutate();
+          if (conferenciaParcelas && !conferenciaParcelas.fecha) setAvisoParcelas(true);
+          else if ((relatorioEmEdicao?.valor_recebido ?? 0) > totalRelatorio) setAvisoRecebido(true);
+          else save.mutate(undefined);
         }}>
           <Save className="mr-2 h-5 w-5" /> {save.isPending ? "Salvando..." : relatorioEmEdicao ? "Atualizar" : "Salvar relatório"}
         </Button>
