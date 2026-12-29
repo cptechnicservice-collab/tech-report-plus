@@ -1,5 +1,8 @@
 # Roadmap
 
+## Conferência do cálculo da HOMAG
+- [ ] Identificar o relatório e conferir o cálculo informado como errado; atualizar para o valor correto após confirmação do registro e dos valores pelo usuário, preservando dados e parcelas pagas.
+
 ## Estrela-guia — parcelas no total
 - [x] Avisar quando as parcelas não fecham com o novo total e permitir ajustar somente as não pagas, preservando pagas, recebimentos e funcionamento offline.
 
