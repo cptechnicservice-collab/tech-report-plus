@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "run_id": "01a2c32f-7ad0-784c-b060-de85ae41ec67",
+  "refreshed_at": "2026-12-29T19:05:16.040201601Z",
+  "nudged_at": "2026-12-29T18:22:57.341Z",
+  "title": "Próximos passos para receber cada atendimento",
+  "period": "22 a 29 de dezembro de 2026",
+  "window": {
+    "from": "2026-12-22",
+    "to": "2026-12-29",
+    "visits": 50
+  },
+  "reports": [],
+  "steps": [
+    {
+      "id": "one-grand-total-everywhere",
+      "lane": "polish",
+      "title": "Usar o mesmo Total geral no Relatório, nos salvos e no PDF",
+      "status": "open",
+      "problem": "O cliente pode receber um PDF com valor diferente do relatório",
+      "cause": "O Total geral é calculado em vários lugares; ao salvar despesas ou atualizar apontamentos, o PDF pode mostrar outro valor e a cobrança sai errada.",
+      "kind": "change",
+      "source": "dreaming",
+      "target": {
+        "metric": "Relatórios de serviço marcados como pagos a cada mês",
+        "window_days": 30
+      },
+      "cta": "Unificar o Total geral",
+      "change": "Fazer Relatório, Relatórios salvos e PDF usarem a mesma conta de subtotal, desconto e total final.",
+      "message": "Quero que o Total geral seja sempre o mesmo no Relatório, em Relatórios salvos e no PDF, porque hoje ele é calculado em lugares diferentes e pode divergir. Passo one-grand-total-everywhere de .lovable/north-star/next-steps.json.",
+      "journey_step": "Relatórios salvos",
+      "context": "Achado de código frágil 6VXVJCELWQTWSYD6. Arquivos: src/lib/orcamentos.ts, src/lib/pdf-report.report.ts, src/lib/relatorios.ts, src/routes/_authenticated/relatorio.tsx, src/routes/_authenticated/relatorios-salvos.tsx. Correção: uma única conta do total geral em financeiro.ts que recebe os valores de origem e devolve subtotal, desconto aplicado e total final. Mudança grande: combinar o plano com o dono antes. Preservar layout, textos, PDFs e funcionamento offline (memória: Preservação nas correções)."
+    },
+    {
+      "id": "match-installments-to-new-total",
+      "lane": "polish",
+      "title": "Avisar quando as parcelas não fecham com o novo total",
+      "status": "open",
+      "problem": "Parcelas podem cobrar menos que o novo total do relatório",
+      "cause": "Ao mudar horas, peças ou câmbio de um relatório parcelado, A receber muda mas as parcelas não, e o técnico pode cobrar menos do que o devido.",
+      "kind": "change",
+      "source": "dreaming",
+      "target": {
+        "metric": "Relatórios de serviço marcados como pagos a cada mês",
+        "window_days": 30
+      },
+      "cta": "Conferir parcelas no total",
+      "change": "Mostrar um aviso ao gravar o relatório e permitir ajustar só as parcelas ainda não pagas.",
+      "message": "Quero um aviso quando o novo total de um relatório parcelado não fechar com as parcelas, com opção de ajustar só as não pagas, porque hoje A receber e a Previsão de recebimentos podem divergir. Passo match-installments-to-new-total de .lovable/north-star/next-steps.json.",
+      "journey_step": "Relatórios salvos",
+      "context": "Achado de código frágil FBD3AIUL4PZGZNFS. Arquivos: src/lib/parcelas.ts, src/routes/_authenticated/previsao-recebimentos.tsx, src/routes/_authenticated/relatorio.tsx, src/routes/_authenticated/relatorios-salvos.tsx. Correção: levar a checagem de saldo das parcelas para parcelas.ts e usá-la nos dois editores, com um jeito de resolver a diferença sem mexer em parcelas pagas. Hoje só o editor de despesas e desconto em Relatórios salvos confere a soma; o editor de apontamentos em Relatório mantém o cronograma antigo. Mudança grande: combinar com o dono."
+    },
+    {
+      "id": "refresh-history-report-badges",
+      "lane": "polish",
+      "title": "Atualizar os selos do Histórico quando um relatório muda",
+      "status": "open",
+      "problem": "Atendimentos já incluídos aparecem como Sem relatório no Histórico",
+      "cause": "O Histórico só atualiza os selos depois de sincronizar, então mostra Sem relatório num apontamento já incluído ou mantém o selo RT de um relatório excluído.",
+      "kind": "change",
+      "source": "dreaming",
+      "target": {
+        "metric": "Relatórios de serviço marcados como pagos a cada mês",
+        "window_days": 30
+      },
+      "cta": "Corrigir selos do Histórico",
+      "change": "Fazer o Histórico refletir na hora cada relatório gravado ou excluído, mesmo offline.",
+      "message": "Quero que o Histórico atualize os selos RT e o filtro Sem relatório assim que um relatório for gravado ou excluído, mesmo antes de sincronizar, para nenhum atendimento ficar fora ou entrar duas vezes na cobrança. Passo refresh-history-report-badges de .lovable/north-star/next-steps.json.",
+      "context": "Achado de código frágil 4ONY53ZREODR2ZTQ. Arquivos: src/components/OfflineStatus.tsx, src/lib/offline.sync.ts, src/lib/relatorios.ts, src/routes/_authenticated/historico.tsx, src/routes/_authenticated/relatorio.tsx. Correção: a consulta dos vínculos passa a sobrepor gravações e exclusões pendentes de relatórios, e uma função comum de invalidação é usada pelas gravações de relatório e pela sincronização. Preservar a fila offline. Histórico: 14 de 50 visitas de 22 a 29/12/2026."
+    },
+    {
+      "id": "faster-app-opening-on-phones",
+      "lane": "speed",
+      "title": "Fazer o app abrir mais rápido no celular",
+      "status": "open",
+      "why": "15 de 39 aberturas do app no celular foram lentas, e 75% levaram até 5,2 s para mostrar a tela.",
+      "problem": "O app demora para abrir no celular dos técnicos",
+      "cause": "Na abertura, a tela fica esperando a conferência de login e acesso antes de ir ao Painel, o que atrasa quem quer registrar ou cobrar um atendimento.",
+      "kind": "change",
+      "source": "user-behavior",
+      "cta": "Acelerar a abertura",
+      "change": "Abrir o Painel na hora com o acesso salvo no aparelho e conferir o resto em segundo plano.",
+      "message": "Quero que o app abra mais rápido no celular: 15 de 39 aberturas na última semana foram lentas, com 75% levando até 5,2 s. Passo faster-app-opening-on-phones de .lovable/north-star/next-steps.json.",
+      "journey_step": "Abertura do app",
+      "context": "Medidas de visitantes reais, 22 a 29/12/2026: página de abertura (/) LCP p75 5162 ms, 15 lentas de 39 leituras, todas no celular; /painel p75 1520 ms em 5 leituras. A abertura redireciona após resolveNavigationAccess (src/routes/index.tsx, src/lib/navigation-access.ts), que espera a sessão com tempo-limite de 5 s. Manter a validação no servidor e o funcionamento offline; não mudar layout nem textos."
+    },
+    {
+      "id": "consistent-mileage-on-old-entries",
+      "lane": "polish",
+      "title": "Manter a quilometragem ao editar ou copiar apontamentos antigos",
+      "status": "open",
+      "problem": "A quilometragem de apontamentos antigos pode mudar sozinha",
+      "cause": "Ao abrir, copiar ou gravar um apontamento antigo, o KM pode sair diferente do original sem você mexer nos campos, e o valor cobrado muda.",
+      "kind": "change",
+      "source": "dreaming",
+      "cta": "Corrigir a quilometragem",
+      "change": "Usar a mesma quilometragem ao abrir, copiar e calcular apontamentos antigos em Apontar.",
+      "message": "Quero que a quilometragem de apontamentos antigos fique igual ao abrir, copiar e gravar, porque hoje ela pode mudar sem eu mexer nos campos de KM. Passo consistent-mileage-on-old-entries de .lovable/north-star/next-steps.json.",
+      "context": "Achado de código frágil 6YFD4CL3CTG2BN5L. Arquivos: src/components/ApontamentoForm.tsx, src/lib/apontamentos.ts. Correção: uma única regra de quilometragem em apontamentos.ts para os totais e para iniciar ou copiar os campos do formulário, mantendo a diferença entre dados antigos e KM de ida e volta. Mudança pequena."
+    },
+    {
+      "id": "received-by-payment-month",
+      "lane": "polish",
+      "title": "Mostrar cada parcela no mês em que foi paga em Resumos",
+      "status": "open",
+      "problem": "Resumos pode juntar parcelas pagas em meses diferentes num mês só",
+      "cause": "Ao pagar a segunda parcela em outro mês, o gráfico de Resumos põe as duas no mês do último pagamento, e o recebido do mês fica errado.",
+      "kind": "change",
+      "source": "dreaming",
+      "cta": "Corrigir recebidos por mês",
+      "change": "Contar cada parcela paga no seu próprio mês, no gráfico e na lista de recebidos de Resumos.",
+      "message": "Quero que Resumos mostre cada parcela no mês em que ela foi paga, no gráfico e na lista de recebidos, porque hoje tudo vai para o mês do último pagamento. Passo received-by-payment-month de .lovable/north-star/next-steps.json.",
+      "context": "Achado de código frágil DWHREF6PES2UH7V2. Arquivos: src/lib/parcelas.ts, src/routes/_authenticated/previsao-recebimentos.tsx, src/routes/_authenticated/relatorios-salvos.tsx, src/routes/_authenticated/resumos.tsx. Correção: gerar em parcelas.ts os pagamentos datados a partir das parcelas pagas ou do recebimento único e usá-los nos totais recebidos por período e nos seus detalhes. Mudança grande: combinar com o dono."
+    },
+    {
+      "id": "check-app-for-bugs",
+      "lane": "launch",
+      "title": "Verificar o app em busca de bugs",
+      "status": "open",
+      "problem": "O app ainda não passou por uma verificação de bugs",
+      "cause": "Uma verificação percorre o app e lista o que está quebrado, para você escolher o que corrigir.",
+      "kind": "change",
+      "source": "qa-review",
+      "cta": "Verificar bugs",
+      "change": "Rodar uma verificação completa do app e receber a lista do que está quebrado.",
+      "message": "Quero uma verificação do app em busca de bugs, com a lista do que encontrar, sem corrigir nada ainda. Passo check-app-for-bugs de .lovable/north-star/next-steps.json.",
+      "context": "Nenhuma revisão de bugs rodou; está pendente, com 413 arquivos no projeto. O app tem login e guarda dados no servidor. Usar a skill check-for-bugs."
+    },
+    {
+      "id": "run-deep-security-scan",
+      "lane": "launch",
+      "title": "Conferir se cada técnico vê só os próprios dados",
+      "status": "open",
+      "problem": "Ninguém conferiu ainda se os dados de cada técnico ficam só com ele",
+      "cause": "O app guarda apontamentos, clientes e valores de vários técnicos, e nenhuma verificação aprofundada de segurança rodou até hoje.",
+      "kind": "change",
+      "source": "security-scan",
+      "cta": "Rodar a verificação",
+      "change": "Rodar uma verificação aprofundada de segurança e corrigir o que ela apontar.",
+      "message": "Quero rodar uma verificação aprofundada de segurança para conferir se cada técnico vê e altera só os próprios dados. Passo run-deep-security-scan de .lovable/north-star/next-steps.json.",
+      "context": "Última verificação aprofundada de segurança: nunca. O app tem login, aprovação manual de contas e papéis de proprietário, admin e técnico; proprietário e admin não devem ver os registros pessoais dos outros (memória: Acesso pago ao aplicativo)."
+    }
+  ]
+}
